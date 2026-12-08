@@ -32,6 +32,7 @@ import {
 import { billTotals, priceLines } from "@/lib/pricing";
 import { publish } from "@/lib/realtime";
 import { PAY_CHOICES, type PayChoice, PAYMENT_SHORT } from "@/lib/payments";
+import { googleReviewUrl, smsLink, smsText } from "@/lib/whatsapp/messages";
 import { autoSendPayment } from "@/lib/whatsapp/send";
 import { type CounterOrderInput, CounterOrderSchema } from "@/lib/validators/place-order";
 import { INDIAN_MOBILE } from "@/lib/validators/phone";
@@ -799,4 +800,34 @@ export async function payOwed(
   revalidatePath("/admin/bills");
   revalidatePath("/admin/money");
   return { ok: true, paid, part };
+}
+
+/**
+ * Live orders: a first-time guest's thank-you with the Google review link, as an SMS link that opens
+ * the counter phone's messages app (staff press Send). Built here so staff never get the full number
+ * on the board itself.
+ */
+export async function welcomeSmsLink(orderId: string): Promise<{ ok: true; link: string } | Fail> {
+  const me = await staff();
+  if ("ok" in me) return me;
+  const id = OrderId.safeParse(orderId);
+  if (!id.success) return { ok: false, error: "Order not found." };
+  const order = await db.order.findUnique({
+    where: { id: id.data },
+    select: { customerName: true, customerPhone: true, customer: { select: { whatsappOptOutAt: true } } },
+  });
+  if (!order) return { ok: false, error: "Order not found." };
+  if (!order.customerPhone) return { ok: false, error: "This order has no phone number." };
+  if (order.customer?.whatsappOptOutAt) return { ok: false, error: "This guest asked not to get messages." };
+  const cafe = await getCafeDetails();
+  if (!cafe.googlePlaceId)
+    return { ok: false, error: "Add the Google Place ID in Settings first – it makes the review link." };
+  const text = smsText({
+    kind: "WELCOME",
+    guestName: order.customerName,
+    cafeName: cafe.name,
+    amountPaise: 0,
+    reviewUrl: googleReviewUrl(cafe.googlePlaceId),
+  });
+  return { ok: true, link: smsLink(order.customerPhone, text) };
 }

@@ -49,7 +49,7 @@ no WebGL (hero = dish card stack), no tables (one café QR, `/t/*` redirects), l
 | File | Actions |
 |---|---|
 | `src/app/selection-actions.ts` | **Guest**: `syncSelection` (live pick list), `placeOrder`, `getGuestOrders` |
-| `(dashboard)/actions.ts` | **Live board**: `createCounterOrder`, `findGuestByPhone`, `searchGuests` (owner), `removeSelection`, `updateOrderItems`, `advanceOrder`, `undoOrderStep`, `cancelOrder`, `generateBill`, `markBillPaid`, `markBillsPaid` (several pay-later bills of one guest), `markBillPayLater`, `voidBill` |
+| `(dashboard)/actions.ts` | **Live board**: `createCounterOrder`, `findGuestByPhone`, `searchGuests` (owner), `removeSelection`, `updateOrderItems`, `advanceOrder`, `undoOrderStep`, `cancelOrder`, `generateBill`, `markBillPaid`, `markBillsPaid` (several pay-later bills of one guest), `markBillPayLater`, `voidBill`, `welcomeSmsLink` (first-visit thank-you SMS link) |
 | `(dashboard)/orders/actions.ts` | `addPastOrder`, `editOrder`, `deleteOrder` (soft), `changeBillPayment` |
 | `(dashboard)/menu/actions.ts` | items / categories / add-ons CRUD, move, `setMenuItemOrder` (drag), `setItemAvailable` (staff) |
 | `(dashboard)/cash/actions.ts` | `setOpeningCash`, `closeDay`, `reopenDay`, `saveExpense`, `deleteExpense` |

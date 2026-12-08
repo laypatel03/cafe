@@ -1,9 +1,9 @@
 "use client";
 
-import { ChefHat, LoaderCircle, Pencil, Undo2, X } from "lucide-react";
+import { ChefHat, LoaderCircle, MessageSquareText, Pencil, Undo2, X } from "lucide-react";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
-import { advanceOrder, cancelOrder, updateOrderItems } from "@/app/admin/(dashboard)/actions";
+import { advanceOrder, cancelOrder, updateOrderItems, welcomeSmsLink } from "@/app/admin/(dashboard)/actions";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { Textarea } from "@/components/ui/textarea";
@@ -246,6 +246,7 @@ function OrderCard({
       </p>
       {/* the bill is done – show whether it reached the guest on WhatsApp */}
       {done && o.status !== "CANCELLED" && <WaStatusLine wa={o.wa} className="mt-2" />}
+      {done && o.status !== "CANCELLED" && o.firstVisit && <WelcomeSmsButton orderId={o.id} />}
 
       {!done && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
@@ -487,5 +488,32 @@ function CancelDialog({
         </DialogFooter>
       </DialogContent>
     </Dialog>
+  );
+}
+
+/** First-time guest: open the counter phone's messages app with a thank-you and the Google review link. */
+function WelcomeSmsButton({ orderId }: { orderId: string }) {
+  const [pending, start] = useTransition();
+  const send = () =>
+    start(async () => {
+      const res = await welcomeSmsLink(orderId);
+      // sms: links open the messages app; a new tab would be blocked after the await
+      if (res.ok) window.location.href = res.link;
+      else toast.error(res.error);
+    });
+  return (
+    <div className="mt-2 flex flex-wrap items-center gap-2">
+      <span className="rounded-full bg-secondary px-2 py-0.5 text-xs font-semibold text-secondary-foreground">
+        First visit
+      </span>
+      <Button size="sm" variant="outline" className="rounded-full" disabled={pending} onClick={send}>
+        {pending ? (
+          <LoaderCircle className="animate-spin" aria-hidden />
+        ) : (
+          <MessageSquareText data-icon="inline-start" />
+        )}
+        Thank-you SMS
+      </Button>
+    </div>
   );
 }
