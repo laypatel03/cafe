@@ -60,6 +60,8 @@ export type LiveOrder = {
   items: LiveOrderItem[];
   /** what went to the guest on WhatsApp for its bill, or why nothing did */
   wa: WaLine | null;
+  /** billed, and it's the guest's first billed visit – staff can text a thank-you with the review link */
+  firstVisit: boolean;
 };
 
 export type LiveBill = {
@@ -214,6 +216,28 @@ export async function getLiveBoard(role: Role): Promise<LiveBoard> {
     db.cafeSettings.findUnique({ where: { id: 1 }, select: { waBillsEnabled: true } }),
   ]);
   const sending = whatsappReady() && !!settings?.waBillsEnabled;
+
+  // each billed guest's first billed visit ever – that bill's orders get the "Thank-you SMS" button
+  const billedGuests = [
+    ...new Set(
+      orders
+        .filter((o) => o.customerId && o.customerPhone && (o.bill?.paidAt || o.bill?.payLaterAt))
+        .map((o) => o.customerId!),
+    ),
+  ];
+  const firstBills = billedGuests.length
+    ? await db.order.findMany({
+        where: {
+          customerId: { in: billedGuests },
+          deletedAt: null,
+          bill: { is: { voidedAt: null, OR: [{ paidAt: { not: null } }, { payLaterAt: { not: null } }] } },
+        },
+        distinct: ["customerId"],
+        orderBy: [{ customerId: "asc" }, { bill: { number: "asc" } }],
+        select: { customerId: true, billId: true },
+      })
+    : [];
+  const firstBill = new Map(firstBills.map((f) => [f.customerId, f.billId]));
   const now = new Date();
   const waFor = (
     billId: string,
@@ -278,6 +302,11 @@ export async function getLiveBoard(role: Role): Promise<LiveBoard> {
         o.billId && o.bill
           ? waFor(o.billId, o.bill, { phone: !!o.customerPhone, customer: o.customer })
           : null,
+      firstVisit:
+        !!o.customerId &&
+        !!o.billId &&
+        firstBill.get(o.customerId) === o.billId &&
+        !o.customer?.whatsappOptOutAt,
     })),
     bills: bills.map(toLiveBill),
     payLater: payLater.map(toLiveBill),
