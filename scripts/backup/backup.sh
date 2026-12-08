@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Nightly backup (P5-03): database + dish photos, saved on this server, checked by a test restore,
-# kept BACKUP_KEEP_DAYS days, then an email says whether it worked.
+# kept BACKUP_KEEP_DAYS days, then an email says whether it worked. On day BACKUP_ATTACH_DAY of
+# each month (default 2nd) that email also carries the database file (not the photos).
 #   bash scripts/backup/backup.sh            run now (the systemd timer runs it at 03:00 IST)
 #   bash scripts/backup/backup.sh --no-mail  run without emailing
 # Settings come from .env – see the "Backups" block in .env.example.
@@ -22,13 +23,13 @@ check_db="${db_name}_restore_check"
 
 say() { echo "$*" | tee -a "$log"; }
 
-send_mail() { # subject
+send_mail() { # subject [file to attach]
   [[ $mail == true ]] || return 0
   if [[ -z ${SMTP_URL:-} || -z ${BACKUP_EMAIL_TO:-} ]]; then
     echo "SMTP_URL / BACKUP_EMAIL_TO not set – no email sent." >&2
     return 0
   fi
-  local msg rcpt=()
+  local msg rcpt=() file=${2:-} boundary="hh-$(date +%s)-$$"
   msg=$(mktemp)
   for to in ${BACKUP_EMAIL_TO//,/ }; do rcpt+=(--mail-rcpt "$to"); done
   {
@@ -36,9 +37,28 @@ send_mail() { # subject
     echo "To: $BACKUP_EMAIL_TO"
     echo "Subject: $1"
     echo "Date: $(LC_ALL=C date "+%a, %d %b %Y %H:%M:%S %z")"
-    echo "Content-Type: text/plain; charset=utf-8"
-    echo
-    cat "$log"
+    echo "MIME-Version: 1.0"
+    if [[ -n $file ]]; then
+      echo "Content-Type: multipart/mixed; boundary=\"$boundary\""
+      echo
+      echo "--$boundary"
+      echo "Content-Type: text/plain; charset=utf-8"
+      echo
+      cat "$log"
+      echo
+      echo "--$boundary"
+      echo "Content-Type: application/octet-stream; name=\"$(basename "$file")\""
+      echo "Content-Transfer-Encoding: base64"
+      echo "Content-Disposition: attachment; filename=\"$(basename "$file")\""
+      echo
+      base64 <"$file" | tr -d '\n' | fold -w 76
+      echo
+      echo "--$boundary--"
+    else
+      echo "Content-Type: text/plain; charset=utf-8"
+      echo
+      cat "$log"
+    fi
   } >"$msg"
   curl --silent --show-error --ssl-reqd --url "$SMTP_URL" \
     --user "$SMTP_USER:$SMTP_PASS" --mail-from "${SMTP_FROM:-$SMTP_USER}" "${rcpt[@]}" \
@@ -107,5 +127,22 @@ fi
 say "Space used: $(du -sh "$dir" | cut -f1), free on disk: $(df -h "$dir" | awk 'NR==2 {print $4}')"
 say "Took $(($(date +%s) - started)) s."
 
-send_mail "✅ Healthy Hunger backup OK – $day"
+# monthly copy by email: database only. Base64 makes it ~⅓ bigger and Gmail stops at 25 MB.
+attach=""
+if [[ $(TZ=Asia/Kolkata date +%-d) == "${BACKUP_ATTACH_DAY:-2}" ]]; then
+  max_mb=${BACKUP_ATTACH_MAX_MB:-18}
+  size_kb=$(du -k "$db_file" | cut -f1)
+  say ""
+  if [[ $size_kb -le $((max_mb * 1024)) ]]; then
+    attach=$db_file
+    say "Monthly copy: the database file $(basename "$db_file") is attached."
+    say "Keep it private – it has guests' names and phone numbers. Bring it back with:"
+    say "  bash scripts/backup/restore.sh $(basename "$db_file")"
+  else
+    say "Monthly copy: NOT attached – the database file is $(du -h "$db_file" | cut -f1), over the ${max_mb} MB email limit."
+    say "Copy it from the server instead: $db_file"
+  fi
+fi
+
+send_mail "✅ Healthy Hunger backup OK – $day${attach:+ (database attached)}" "$attach"
 rm -f "$log"
