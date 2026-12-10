@@ -112,6 +112,62 @@ Footer: `Reply STOP to stop messages`. Samples: `Ravi`, `Healthy Hunger`,
 only once `WHATSAPP_WELCOME_TEMPLATE` is set and Settings → Café has the Google Place ID. Guests who were customers
 before it was switched on never get it.
 
+**`meal_pass_update`** (header **Document**; category **Utility** – plain account update, no offers)
+
+```
+Hi {{1}},
+
+Here is the latest update on your meal pass at {{2}}.
+
+Pass: {{3}}
+Meals used: {{4}}
+Meals left: {{5}}
+Valid till: {{6}}
+
+The attached PDF lists each meal used, with its date and order number.
+```
+
+Footer: `Thank you`. Samples: `Ravi`, `Healthy Hunger`, `#12 Bowl + smoothie`, `9 bowls + 7 smoothies`,
+`17 bowls + 19 smoothies`, `30 Dec 2026`. Sent only by hand – **Send on WhatsApp** on a pass (Meal passes, or the
+customer's page). Until `WHATSAPP_PASS_TEMPLATE` is set, the button opens WhatsApp on the phone with the text filled
+in and downloads the PDF to attach.
+
+**`meal_pass_started`** (no header – no PDF; category **Utility**) – *submitted 11 Dec; the app doesn't send it yet*
+
+```
+Hi {{1}},
+
+Your meal pass at {{2}} is now active.
+
+Pass: {{3}}
+Meals included: {{4}}
+Valid from {{5}} to {{6}}
+
+Give your phone number at the counter to use a meal. We will send you updates on meals used and left.
+```
+
+Footer: `Thank you`. Samples: `Ravi`, `Healthy Hunger`, `#12 Bowl + smoothie`, `26 bowls + 26 smoothies`,
+`1 Dec 2026`, `30 Dec 2026`. Meant for: when a pass is sold on the customer's page.
+
+**`meal_pass_ended`** (header **Document**; category **Utility**) – *submitted 11 Dec; the app doesn't send it yet*
+
+```
+Hi {{1}},
+
+Your meal pass at {{2}} has ended.
+
+Pass: {{3}}
+Ended on: {{4}}
+Meals used: {{5}}
+Meals not used: {{6}}
+
+The attached PDF lists each meal used, with its date and order number.
+```
+
+Footer: `Thank you`. Samples: `Ravi`, `Healthy Hunger`, `#12 Bowl + smoothie`, `30 Dec 2026`,
+`24 bowls + 20 smoothies`, `2 bowls + 6 smoothies`. Meant for: the day after a pass lapses, or when its last meal is
+used.
+
 Approval usually takes from a few minutes to a day. Until a template is approved, sending it fails with
 Meta's reason on Admin → WhatsApp.
 
@@ -126,10 +182,13 @@ WHATSAPP_BUSINESS_ACCOUNT_ID=""
 # only if the templates' names or language differ from bill_receipt / due_reminder / en
 WHATSAPP_BILL_TEMPLATE=""
 WHATSAPP_REMINDER_TEMPLATE=""
+# set once meal_pass_update is approved – until then its button sends from the phone instead
+WHATSAPP_PASS_TEMPLATE="meal_pass_update"
 WHATSAPP_TEMPLATE_LANGUAGE=""
 # template IDs (WhatsApp Manager) – not used to send; kept for editing templates from the app later
 WHATSAPP_BILL_TEMPLATE_ID=""
 WHATSAPP_REMINDER_TEMPLATE_ID=""
+WHATSAPP_PASS_TEMPLATE_ID=""
 WHATSAPP_VERIFY_TOKEN="<any long random text>"
 WHATSAPP_APP_SECRET="<App settings → Basic → App secret>"
 CRON_SECRET="<openssl rand -hex 32>"

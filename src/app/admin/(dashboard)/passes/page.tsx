@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { SortButtons } from "@/components/admin/sort-buttons";
+import { SendPassButton } from "@/components/admin/whatsapp/wa-buttons";
 import {
   EditPlanButton,
   PlanForm,
@@ -9,12 +10,14 @@ import {
 import { requireUser } from "@/lib/auth/dal";
 import { today as todayKey } from "@/lib/data/cash";
 import { COUNTED_USES, getPasses } from "@/lib/data/meal-passes";
+import { passSendInfo } from "@/lib/data/pass-statement";
 import { db } from "@/lib/db";
 import { type MealPart, mealsSummary, readParts } from "@/lib/meal-pass";
 import { formatINR } from "@/lib/format";
 import { toRupees } from "@/lib/money";
 import { PAYMENT_LABEL } from "@/lib/payments";
 import { cn } from "@/lib/utils";
+import { passTemplateReady, whatsappReady } from "@/lib/whatsapp";
 
 export const metadata = { title: "Meal passes" };
 
@@ -72,6 +75,7 @@ export default async function PassesPage({ searchParams }: PageProps<"/admin/pas
     _count: true,
     _sum: { pricePaise: true },
   });
+  const sendInfo = await passSendInfo(passes);
   const plans = planRows.map((p) => ({ ...p, parts: readParts(p.parts) }));
   const mealsLeft = (p: (typeof passes)[number]) => p.left.reduce((n, l) => n + l, 0);
   if (sort === "ends") passes.sort((a, b) => a.endsOn.localeCompare(b.endsOn) || b.number - a.number);
@@ -170,6 +174,19 @@ export default async function PassesPage({ searchParams }: PageProps<"/admin/pas
                 </span>
                 <span className="tabular font-semibold">{rupees(p.pricePaise)}</span>
                 <span className="text-xs text-muted-foreground">{PAYMENT_LABEL[p.method]}</span>
+                {!p.refundedAt && (
+                  <SendPassButton
+                    pass={{
+                      id: p.id,
+                      number: p.number,
+                      customerName: p.customerName,
+                      phone: sendInfo.get(p.id)?.phone ?? null,
+                      optedOut: sendInfo.get(p.id)?.optedOut ?? false,
+                      used: p.used,
+                    }}
+                    last={sendInfo.get(p.id)?.last}
+                  />
+                )}
                 {settings?.mealPassRefundsEnabled && !p.refundedAt && (
                   <RefundPassButton
                     pass={{
@@ -183,6 +200,13 @@ export default async function PassesPage({ searchParams }: PageProps<"/admin/pas
               </li>
             ))}
           </ul>
+        )}
+        {(!whatsappReady() || !passTemplateReady()) && (
+          <p className="text-xs text-muted-foreground">
+            Until Meta approves the <code>meal_pass_update</code> message (WHATSAPP_PASS_TEMPLATE in .env),
+            &ldquo;Send on WhatsApp&rdquo; opens WhatsApp on this phone with the text filled in and downloads
+            the PDF to attach.
+          </p>
         )}
         {!settings?.mealPassRefundsEnabled && (
           <p className="text-xs text-muted-foreground">

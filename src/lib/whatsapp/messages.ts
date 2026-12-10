@@ -89,6 +89,23 @@ export const WA_TEMPLATES = {
     ].join("\n"),
     footer: "Reply STOP to stop messages",
   },
+  // sent by hand from Meal passes or the customer's page – plain utility wording, statement PDF in the header
+  mealPass: {
+    name: "meal_pass_update",
+    body: [
+      "Hi {{1}},",
+      "",
+      "Here is the latest update on your meal pass at {{2}}.",
+      "",
+      "Pass: {{3}}",
+      "Meals used: {{4}}",
+      "Meals left: {{5}}",
+      "Valid till: {{6}}",
+      "",
+      "The attached PDF lists each meal used, with its date and order number.",
+    ].join("\n"),
+    footer: "Thank you",
+  },
 } as const;
 
 export type WaTemplateKey = keyof typeof WA_TEMPLATES;
@@ -134,6 +151,19 @@ export const WA_TEMPLATE_INFO: Record<
       "https://search.google.com/local/writereview?placeid=ChIJ9A5uLXt4DsRvjgyoHzCAIA",
     ],
     pdf: false,
+  },
+  mealPass: {
+    label: "Meal pass update",
+    vars: ["guest's first name", "café name", "pass number and plan", "meals used", "meals left", "last day"],
+    samples: [
+      "Ravi",
+      "Healthy Hunger",
+      "#12 Bowl + smoothie",
+      "9 bowls + 7 smoothies",
+      "17 bowls + 19 smoothies",
+      "30 Dec 2026",
+    ],
+    pdf: true,
   },
 };
 
@@ -259,17 +289,38 @@ export function welcomeMessage(w: { guestName: string; cafeName: string; reviewU
   return message("welcome", [firstName(w.guestName), cleanParam(w.cafeName), cleanParam(w.reviewUrl, "")]);
 }
 
+export function mealPassMessage(p: {
+  guestName: string;
+  cafeName: string;
+  number: number;
+  planName: string;
+  used: string;
+  left: string;
+  endsOn: string;
+}): WaMessage {
+  return message("mealPass", [
+    firstName(p.guestName),
+    cleanParam(p.cafeName),
+    cleanParam(`#${p.number} ${p.planName}`),
+    cleanParam(p.used),
+    cleanParam(p.left),
+    cleanParam(p.endsOn),
+  ]);
+}
+
 /**
  * A plain text message (SMS) when WhatsApp couldn't deliver – e.g. the number isn't on WhatsApp.
  * Short, and no "PDF attached": it goes from the counter phone's own messages app.
  */
 export function smsText(m: {
-  kind: "BILL" | "DUE_REMINDER" | "PAY_LATER" | "PAYMENT_RECEIVED" | "WELCOME";
+  kind: "BILL" | "DUE_REMINDER" | "PAY_LATER" | "PAYMENT_RECEIVED" | "WELCOME" | "MEAL_PASS";
   guestName: string;
   cafeName: string;
   amountPaise: number;
   billNumber?: number | null;
   reviewUrl?: string | null;
+  /** MEAL_PASS: the pass as it stands now */
+  pass?: { number: number; left: string; endsOn: string } | null;
 }) {
   const hi = `Hi ${firstName(m.guestName)},`;
   const amount = rupees(m.amountPaise);
@@ -284,6 +335,10 @@ export function smsText(m: {
       return `${hi} thank you! We've received ${amount} at ${m.cafeName}.`;
     case "WELCOME":
       return `${hi} thank you for visiting ${m.cafeName} for the first time!${m.reviewUrl ? ` If you enjoyed it, a Google review helps us a lot: ${m.reviewUrl}` : ""}`;
+    case "MEAL_PASS":
+      return m.pass
+        ? `${hi} your meal pass #${m.pass.number} at ${m.cafeName}: ${m.pass.left} left, valid till ${m.pass.endsOn}.`
+        : `${hi} an update on your meal pass at ${m.cafeName} – please ask us at the counter for the details.`;
   }
 }
 

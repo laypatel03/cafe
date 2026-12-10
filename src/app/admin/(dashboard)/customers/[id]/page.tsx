@@ -14,6 +14,7 @@ import {
   BillsSwitch,
   RemindersSwitch,
   SendBillButton,
+  SendPassButton,
   SendReminderButton,
 } from "@/components/admin/whatsapp/wa-buttons";
 import { Button } from "@/components/ui/button";
@@ -29,6 +30,7 @@ import { favouriteItems } from "@/lib/customer-stats";
 import { COUNTED_BALANCE, debtsOf, shortBillsDue } from "@/lib/data/customer-balance";
 import { today as todayKey } from "@/lib/data/cash";
 import { getPasses } from "@/lib/data/meal-passes";
+import { passSendInfo } from "@/lib/data/pass-statement";
 import { getEditSwitches } from "@/lib/data/edit-switches";
 import { owedByCustomer } from "@/lib/data/owed";
 import type { BalanceKind, PaymentMethod } from "@/generated/prisma/enums";
@@ -143,6 +145,7 @@ export default async function CustomerPage({ params }: PageProps<"/admin/custome
       select: { createdAt: true, auto: true },
     }),
   ]);
+  const passInfo = await passSendInfo(passes);
   const balance = balanceSum._sum.amountPaise ?? 0;
   // the balance after each entry, worked back from today's (newest first); uncounted ones change nothing
   const counted = (e: (typeof balanceEntries)[number]) =>
@@ -458,6 +461,19 @@ export default async function CustomerPage({ params }: PageProps<"/admin/custome
                   {mealsSummary(p.parts, p.left)} left · {shortDay(p.startsOn)} – {shortDay(p.endsOn)}
                 </span>
                 <span className="ml-auto tabular">{formatINR(toRupees(p.pricePaise))}</span>
+                {!p.refundedAt && (
+                  <SendPassButton
+                    pass={{
+                      id: p.id,
+                      number: p.number,
+                      customerName: p.customerName,
+                      phone: passInfo.get(p.id)?.phone ?? null,
+                      optedOut: passInfo.get(p.id)?.optedOut ?? false,
+                      used: p.used,
+                    }}
+                    last={passInfo.get(p.id)?.last}
+                  />
+                )}
               </li>
             ))}
           </ul>

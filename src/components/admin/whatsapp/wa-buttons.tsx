@@ -1,18 +1,20 @@
 "use client";
 
-import { LoaderCircle, MessageCircle, RotateCw, Send } from "lucide-react";
+import { Download, LoaderCircle, MessageCircle, RotateCw, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   retryWhatsApp,
   sendBillNow,
+  sendPassNow,
   sendReminderNow,
   setBillsOn,
   setRemindersOn,
 } from "@/app/admin/(dashboard)/whatsapp/actions";
 import { ActionSwitch } from "@/components/admin/action-switch";
 import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
 import { cn } from "@/lib/utils";
 import type { SendResult } from "@/lib/whatsapp/send";
 
@@ -20,21 +22,105 @@ import type { SendResult } from "@/lib/whatsapp/send";
  * Runs a send and says how it went. WhatsApp not connected yet → opens WhatsApp on this phone with
  * the text filled in (no PDF), for staff to press Send.
  */
-function useSend(send: () => Promise<SendResult>, done: string) {
+function useSend(send: () => Promise<SendResult>, done: string, after?: () => void) {
   const [pending, start] = useTransition();
   const router = useRouter();
   const run = () =>
     start(async () => {
       const res = await send();
+      after?.();
       if (res.ok) {
         toast.success(done);
         router.refresh();
       } else if (res.link) {
-        toast.info("WhatsApp isn't connected yet – sending the text from this phone instead (no PDF).");
+        if (res.pdf) {
+          downloadFile(res.pdf);
+          toast.info(`${res.error} Sending from this phone instead – attach the PDF that just downloaded.`);
+        } else
+          toast.info("WhatsApp isn't connected yet – sending the text from this phone instead (no PDF).");
         window.open(res.link, "_blank", "noopener");
       } else toast.error(res.error);
     });
   return [pending, run] as const;
+}
+
+/** Starts a download from a same-site URL (the server names the file). */
+function downloadFile(href: string) {
+  const a = document.createElement("a");
+  a.href = href;
+  a.download = "";
+  a.click();
+}
+
+/** Owner: send a guest their meal pass – meals used and left, with the PDF – after a confirm. */
+export function SendPassButton({
+  pass,
+  last,
+}: {
+  pass: {
+    id: string;
+    number: number;
+    customerName: string;
+    phone: string | null;
+    optedOut: boolean;
+    used: number;
+  };
+  /** the newest statement sent for this pass, e.g. "Read · 11 Dec, 10:42" */
+  last?: string | null;
+}) {
+  const [open, setOpen] = useState(false);
+  const [pending, run] = useSend(
+    () => sendPassNow(pass.id),
+    `Pass #${pass.number} sent to ${pass.customerName}`,
+    () => setOpen(false),
+  );
+  const pdfHref = `/admin/passes/${pass.id}/pdf`;
+  // on its own line under the pass, so the row's text keeps its width
+  if (!pass.phone || pass.optedOut)
+    return (
+      <span className="order-last basis-full text-xs text-muted-foreground">
+        {pass.optedOut ? "Replied STOP – no WhatsApp messages" : "No phone number – can't send on WhatsApp"}
+      </span>
+    );
+  return (
+    <>
+      <span className="order-last flex basis-full flex-wrap items-center gap-2">
+        <Button size="sm" variant="outline" className="rounded-full" onClick={() => setOpen(true)}>
+          <MessageCircle data-icon="inline-start" /> Send on WhatsApp
+        </Button>
+        {last && <span className="text-xs text-muted-foreground">Last sent: {last}</span>}
+      </span>
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <DialogTitle>Send pass #{pass.number} on WhatsApp?</DialogTitle>
+          <DialogDescription>
+            {pass.customerName} ({pass.phone}) gets a message with meals used and left, and a PDF listing the{" "}
+            {pass.used} {pass.used === 1 ? "meal" : "meals"} used so far.
+          </DialogDescription>
+          <DialogFooter className="gap-2 sm:justify-between">
+            <Button asChild variant="ghost">
+              <a href={pdfHref} download>
+                <Download data-icon="inline-start" /> Download PDF only
+              </a>
+            </Button>
+            <span className="flex gap-2">
+              <Button type="button" variant="outline" onClick={() => setOpen(false)}>
+                Cancel
+              </Button>
+              <Button type="button" disabled={pending} onClick={run}>
+                {pending ? (
+                  <LoaderCircle className="animate-spin" data-icon="inline-start" />
+                ) : (
+                  <Send data-icon="inline-start" />
+                )}
+                Send
+              </Button>
+            </span>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
 }
 
 /** Owner: send this guest their dues and the statement PDF now. */

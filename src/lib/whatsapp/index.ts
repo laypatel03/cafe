@@ -22,6 +22,7 @@ export function whatsappConfig(): WaConfig | null {
       payLater: env("WHATSAPP_PAYLATER_TEMPLATE"),
       paymentReceived: env("WHATSAPP_PAYMENT_TEMPLATE"),
       welcome: env("WHATSAPP_WELCOME_TEMPLATE"),
+      mealPass: env("WHATSAPP_PASS_TEMPLATE"),
     },
     language: env("WHATSAPP_TEMPLATE_LANGUAGE"),
   };
@@ -38,6 +39,9 @@ export const paymentTemplateReady = () => !!process.env.WHATSAPP_PAYMENT_TEMPLAT
 /** Same for the first-visit welcome with the Google review link. */
 export const welcomeTemplateReady = () => !!process.env.WHATSAPP_WELCOME_TEMPLATE?.trim();
 
+/** Same for the meal pass update; until then its button opens WhatsApp on this phone and downloads the PDF. */
+export const passTemplateReady = () => !!process.env.WHATSAPP_PASS_TEMPLATE?.trim();
+
 /** Template IDs from WhatsApp Manager – needed to see a template's status and to edit its wording. */
 export function templateIds(): Partial<Record<WaTemplateKey, string>> {
   const env = (k: string) => process.env[k]?.trim() || undefined;
@@ -47,6 +51,7 @@ export function templateIds(): Partial<Record<WaTemplateKey, string>> {
     payLater: env("WHATSAPP_PAYLATER_TEMPLATE_ID"),
     paymentReceived: env("WHATSAPP_PAYMENT_TEMPLATE_ID"),
     welcome: env("WHATSAPP_WELCOME_TEMPLATE_ID"),
+    mealPass: env("WHATSAPP_PASS_TEMPLATE_ID"),
   };
 }
 
