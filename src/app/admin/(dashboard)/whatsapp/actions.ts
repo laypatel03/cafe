@@ -12,6 +12,7 @@ import { submitTemplate } from "@/lib/whatsapp/templates";
 import {
   sendBill,
   sendDueReminder,
+  sendPassStatement,
   sendPayLaterNote,
   sendPaymentReceived,
   type SendResult,
@@ -71,6 +72,18 @@ export async function sendBillNow(billId: string): Promise<SendResult> {
   return res;
 }
 
+/** Owner, from Meal passes or a customer's page: send a guest their meal pass (meals used and left, PDF). */
+export async function sendPassNow(passId: string): Promise<SendResult> {
+  const me = await allowed("OWNER");
+  if ("error" in me) return { ok: false, error: me.error };
+  const id = Id.safeParse(passId);
+  if (!id.success) return { ok: false, error: "Meal pass not found." };
+  const res = await sendPassStatement(id.data, { auto: false, byId: me.id });
+  refresh();
+  revalidatePath("/admin/passes");
+  return res;
+}
+
 /** Owner: send a failed message again (a new message, built from today's bill or dues). */
 export async function retryWhatsApp(messageId: string): Promise<SendResult> {
   const me = await allowed("OWNER");
@@ -81,26 +94,30 @@ export async function retryWhatsApp(messageId: string): Promise<SendResult> {
   if (!msg) return { ok: false, error: "Message not found." };
   if (msg.status !== "FAILED") return { ok: false, error: "Only a failed message can be sent again." };
   const res =
-    msg.kind === "WELCOME"
-      ? msg.customerId
-        ? await sendWelcome(msg.customerId, { auto: false, byId: me.id })
-        : { ok: false as const, error: "The customer is gone." }
-      : msg.kind === "PAYMENT_RECEIVED"
-        ? await sendPaymentReceived(msg.billIds, { auto: false, byId: me.id })
-        : msg.kind === "PAY_LATER"
-          ? msg.billId
-            ? await sendPayLaterNote(msg.billIds.length ? msg.billIds : [msg.billId], {
-                auto: false,
-                byId: me.id,
-              })
-            : { ok: false as const, error: "The bill is gone." }
-          : msg.kind === "BILL"
+    msg.kind === "MEAL_PASS"
+      ? msg.mealPassId
+        ? await sendPassStatement(msg.mealPassId, { auto: false, byId: me.id })
+        : { ok: false as const, error: "The meal pass is gone." }
+      : msg.kind === "WELCOME"
+        ? msg.customerId
+          ? await sendWelcome(msg.customerId, { auto: false, byId: me.id })
+          : { ok: false as const, error: "The customer is gone." }
+        : msg.kind === "PAYMENT_RECEIVED"
+          ? await sendPaymentReceived(msg.billIds, { auto: false, byId: me.id })
+          : msg.kind === "PAY_LATER"
             ? msg.billId
-              ? await sendBill(msg.billId, { auto: false, byId: me.id })
+              ? await sendPayLaterNote(msg.billIds.length ? msg.billIds : [msg.billId], {
+                  auto: false,
+                  byId: me.id,
+                })
               : { ok: false as const, error: "The bill is gone." }
-            : msg.customerId
-              ? await sendDueReminder(msg.customerId, { auto: false, byId: me.id })
-              : { ok: false as const, error: "The customer is gone." };
+            : msg.kind === "BILL"
+              ? msg.billId
+                ? await sendBill(msg.billId, { auto: false, byId: me.id })
+                : { ok: false as const, error: "The bill is gone." }
+              : msg.customerId
+                ? await sendDueReminder(msg.customerId, { auto: false, byId: me.id })
+                : { ok: false as const, error: "The customer is gone." };
   refresh();
   return res;
 }

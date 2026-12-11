@@ -6,12 +6,15 @@ import {
   BillPdf,
   DuesStatementPdf,
   type PdfCafe,
+  PassStatementPdf,
+  type PassStatementDoc,
   PaymentReceiptPdf,
   type ReceiptDoc,
   type StatementDoc,
 } from "@/lib/bill-pdf/document";
 import { mergeBillLines } from "@/lib/billing";
 import { getCafeDetails } from "@/lib/data/menu";
+import { getPassStatement, passDay } from "@/lib/data/pass-statement";
 import { owedOrdersWhere } from "@/lib/data/owed";
 import { db } from "@/lib/db";
 import { publish } from "@/lib/realtime";
@@ -27,16 +30,27 @@ import {
   paymentReceivedMessage,
   type WaMessage,
   googleReviewUrl,
+  mealPassMessage,
   waLink,
   welcomeMessage,
 } from "./messages";
-import { payLaterTemplateReady, paymentTemplateReady, welcomeTemplateReady, whatsapp } from "./index";
+import {
+  passTemplateReady,
+  payLaterTemplateReady,
+  paymentTemplateReady,
+  welcomeTemplateReady,
+  whatsapp,
+} from "./index";
 import { withLiveText } from "./templates";
 
 // Sending bills and due reminders: build the PDF, send it, and keep every attempt in WhatsAppMessage.
 
-/** `link`: WhatsApp isn't connected – a wa.me link with the text (no PDF) for staff to send by hand. */
-export type SendResult = { ok: true } | { ok: false; error: string; link?: string; skipped?: boolean };
+/**
+ * `link`: WhatsApp isn't connected – a wa.me link with the text (no PDF) for staff to send by hand;
+ * `pdf`: where to download the PDF to attach by hand.
+ */
+export type SendResult =
+  { ok: true } | { ok: false; error: string; link?: string; pdf?: string; skipped?: boolean };
 
 type Who = { auto: boolean; byId?: string | null };
 
@@ -139,6 +153,85 @@ export async function getStatementDoc(customerId: string) {
     totalPaise,
   };
   return { doc, customer, orders: orders.length + shorts.length };
+}
+
+/** A meal pass as it goes in the statement PDF: meals used and left, and every meal taken. */
+export async function getPassDoc(passId: string) {
+  const found = await getPassStatement(passId);
+  if (!found) return null;
+  const { pass } = found;
+  const doc: PassStatementDoc = {
+    cafe: await pdfCafe(),
+    number: pass.number,
+    guestName: pass.customerName,
+    planName: pass.planName,
+    startsOn: pass.startsOn,
+    endsOn: pass.endsOn,
+    asOf: new Date(),
+    status: found.status,
+    parts: found.parts.map((p, i) => ({
+      name: p.name,
+      used: found.used[i],
+      left: found.left[i],
+      meals: p.meals,
+    })),
+    uses: found.uses,
+  };
+  return { ...found, doc };
+}
+
+export const passPdfName = (number: number) => `Meal-pass-${number}.pdf`;
+
+export const renderPassPdf = (doc: PassStatementDoc) => renderToBuffer(PassStatementPdf({ doc }));
+
+/**
+ * Sends a guest their meal pass: meals used and left in the message, every meal in the PDF. Until the
+ * template is approved (or WhatsApp isn't connected) staff get a wa.me link and the PDF to attach.
+ */
+export async function sendPassStatement(passId: string, who: Who): Promise<SendResult> {
+  const found = await getPassDoc(passId);
+  if (!found) return { ok: false, error: "Meal pass not found." };
+  const { pass, doc, phone } = found;
+  if (pass.refundedAt) return { ok: false, error: `Pass #${pass.number} was refunded.`, skipped: true };
+  if (!phone) return { ok: false, error: "There's no phone number for this guest.", skipped: true };
+  if (found.optedOut)
+    return { ok: false, error: "This guest replied STOP – no WhatsApp messages.", skipped: true };
+
+  const msg = await withLiveText(
+    mealPassMessage({
+      guestName: pass.customerName,
+      cafeName: doc.cafe.name,
+      number: pass.number,
+      planName: pass.planName,
+      used: found.usedText,
+      left: found.leftText,
+      endsOn: passDay(pass.endsOn),
+    }),
+  );
+  if (!whatsapp() || !passTemplateReady())
+    return {
+      ok: false,
+      error: whatsapp()
+        ? "The meal pass message isn't approved by Meta yet."
+        : "WhatsApp isn't connected yet.",
+      link: waLink(phone, msg.text),
+      pdf: `/admin/passes/${pass.id}/pdf`,
+    };
+
+  const log = await db.whatsAppMessage.create({
+    data: {
+      kind: "MEAL_PASS",
+      customerId: pass.customerId,
+      mealPassId: pass.id,
+      phone,
+      guestName: pass.customerName,
+      text: msg.text,
+      amountPaise: 0,
+      auto: who.auto,
+      sentById: who.byId ?? null,
+    },
+  });
+  return deliver(log.id, phone, msg, () => renderPassPdf(doc), passPdfName(pass.number));
 }
 
 /** Sends one message with its PDF and records how it went on the log row. */

@@ -10,7 +10,8 @@ import { toRupees } from "@/lib/money";
 import { PAYMENT_LABEL } from "@/lib/payments";
 import { PDF_FONT } from "@/lib/pdf-fonts";
 
-// The bill and the dues statement as PDFs, sent on WhatsApp. A5 – reads well on a phone, prints on A4.
+// The bill, the dues statement and the meal pass statement as PDFs, sent on WhatsApp.
+// A5 – reads well on a phone, prints on A4.
 
 const LOGO = path.join(process.cwd(), "public/brand/hh-wordmark.png");
 
@@ -282,6 +283,126 @@ export function DuesStatementPdf({ doc }: { doc: StatementDoc }) {
         </View>
         <Text style={s.footer}>You can pay at the counter on your next visit. Thank you!</Text>
         <Text style={s.contact}>Questions? WhatsApp / call: {CAFE_CONTACT_NUMBER}</Text>
+      </Page>
+    </Document>
+  );
+}
+
+export type PassStatementDoc = {
+  cafe: PdfCafe;
+  number: number;
+  guestName: string;
+  planName: string;
+  startsOn: string;
+  endsOn: string;
+  asOf: Date;
+  status: string;
+  /** per meal type: name, used, left, total */
+  parts: { name: string; used: number; left: number; meals: number }[];
+  uses: {
+    at: Date;
+    orderNumber: number;
+    dish: string;
+    partName: string;
+    swap: boolean;
+    coveredPaise: number;
+  }[];
+};
+
+const ymd = (d: string) => {
+  const [y, m, dd] = d.split("-").map(Number);
+  return new Date(Date.UTC(y, m - 1, dd)).toLocaleDateString("en-IN", {
+    dateStyle: "medium",
+    timeZone: "UTC",
+  });
+};
+const shortDay = (d: Date) =>
+  d.toLocaleDateString("en-IN", { timeZone: CAFE_TZ, day: "numeric", month: "short" });
+
+const passRow = { flexDirection: "row" as const, paddingVertical: 1.6, paddingHorizontal: 4 };
+
+/** A meal pass: meals used and left per meal type, and every meal taken (runs onto more pages if needed). */
+export function PassStatementPdf({ doc }: { doc: PassStatementDoc }) {
+  const left = doc.parts.reduce((n, p) => n + p.left, 0);
+  const active = doc.status === "active";
+  return (
+    <Document title={`${doc.cafe.name} – meal pass #${doc.number}`} author={doc.cafe.name}>
+      <Page size="A5" style={[s.page, { paddingBottom: 40 }]}>
+        <Header cafe={doc.cafe} title={`Meal pass #${doc.number}`} />
+        <Meta
+          rows={[
+            ["Guest", doc.guestName],
+            ["Plan", doc.planName],
+            ["Valid", `${ymd(doc.startsOn)} – ${ymd(doc.endsOn)}`],
+            ["As of", dateOnly(doc.asOf)],
+          ]}
+        />
+        <View style={s.rule} />
+        <View style={s.head}>
+          <Text style={s.item}>Meal type</Text>
+          <Text style={s.rate}>Used</Text>
+          <Text style={s.rate}>Left</Text>
+          <Text style={s.rate}>Total</Text>
+        </View>
+        {doc.parts.map((p) => (
+          <View key={p.name} style={s.row}>
+            <Text style={s.item}>{p.name}</Text>
+            <Text style={s.rate}>{p.used}</Text>
+            <Text style={[s.rate, s.bold]}>{p.left}</Text>
+            <Text style={s.rate}>{p.meals}</Text>
+          </View>
+        ))}
+        <Text
+          style={[
+            s.status,
+            { color: active ? C.green : C.orange, borderWidth: 1, borderColor: active ? C.green : C.orange },
+          ]}
+        >
+          {doc.status.toUpperCase()} · {left} {left === 1 ? "meal" : "meals"} left
+          {active ? ` · use by ${ymd(doc.endsOn)}` : ""}
+        </Text>
+        <View style={s.rule} />
+        <Text style={[s.bold, { marginBottom: 3 }]}>Meals used ({doc.uses.length})</Text>
+        {doc.uses.length === 0 ? (
+          <Text style={s.label}>No meals used yet.</Text>
+        ) : (
+          <View>
+            <View style={s.head} fixed>
+              <Text style={{ width: 44 }}>Date</Text>
+              <Text style={{ width: 40 }}>Order</Text>
+              <Text style={s.item}>Dish</Text>
+              <Text style={{ width: 56 }}>Meal type</Text>
+              <Text style={s.amt}>Covered</Text>
+            </View>
+            {doc.uses.map((u, i) => (
+              <View key={i} style={passRow} wrap={false}>
+                <Text style={{ width: 44 }}>{shortDay(u.at)}</Text>
+                <Text style={{ width: 40 }}>#{u.orderNumber}</Text>
+                <Text style={s.item}>
+                  {u.dish}
+                  {u.swap ? " (swap)" : ""}
+                </Text>
+                <Text style={{ width: 56 }}>{u.partName}</Text>
+                <Text style={s.amt}>{rupees(u.coveredPaise)}</Text>
+              </View>
+            ))}
+          </View>
+        )}
+        <Text
+          fixed
+          style={{
+            position: "absolute",
+            bottom: 16,
+            left: 26,
+            right: 26,
+            textAlign: "center",
+            fontSize: 8,
+            color: C.muted,
+          }}
+          render={({ pageNumber, totalPages }) =>
+            `Questions? WhatsApp / call: ${CAFE_CONTACT_NUMBER}${totalPages > 1 ? `  ·  page ${pageNumber} of ${totalPages}` : ""}`
+          }
+        />
       </Page>
     </Document>
   );

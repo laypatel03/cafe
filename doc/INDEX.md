@@ -22,14 +22,15 @@ no WebGL (hero = dish card stack), no tables (one café QR, `/t/*` redirects), l
 | `/admin` | `(dashboard)/page.tsx` → `components/admin/live-board.tsx` (`orders-panel`, `billing-panel`, `new-order-alert`) | staff | Live orders + billing |
 | `/admin/menu` | `(dashboard)/menu/{page,actions}.ts(x)`, `menu/items/{new,[id]}`, `components/admin/menu/*` | staff (sold-out only) / owner | |
 | `/admin/offers` | `(dashboard)/offers/{page,actions}.ts(x)`, `components/admin/offers/offer-form.tsx` | owner / developer | Today's offer: dish, offer price, days |
-| `/admin/passes` | `(dashboard)/passes/{page,actions}.ts(x)`, `components/admin/passes/pass-forms.tsx` | owner (use at billing: staff) | Meal pass plans, passes, refunds |
+| `/admin/passes` | `(dashboard)/passes/{page,actions}.ts(x)`, `components/admin/passes/pass-forms.tsx` | owner (use at billing: staff) | Meal pass plans, passes, refunds, Send on WhatsApp (`SendPassButton`) |
+| `/admin/passes/[id]/pdf` | `(dashboard)/passes/[id]/pdf/route.ts` → `whatsapp/send.ts` `getPassDoc`/`renderPassPdf` | owner | Meal pass statement PDF (download) |
 | `/admin/orders` | `(dashboard)/orders/{page,actions}.ts(x)`, `components/admin/orders/*` | staff / owner | History, filters, pay-later, edit (owner switch) |
 | `/admin/bills` | `(dashboard)/bills/page.tsx` | staff / owner | Every bill: status (Paid / Part paid / Pay later / Not paid / Void), date, method, type, search, sort, billed vs received, reprint, record payment |
 | `/admin/counter-order` | `src/app/admin/counter-order/page.tsx` (reuses `menu-browser` + `useCounterCart`) | staff | Walk-in orders; `?customer=` owner only |
 | `/admin/cash` | `(dashboard)/cash/{page,actions}.ts(x)`, `components/admin/cash/cash-forms.tsx` | staff | Drawer open/close |
 | `/admin/expenses` | `(dashboard)/expenses/page.tsx` (actions in `cash/actions.ts`) | staff (today) / owner (any period) | |
 | `/admin/money` | `(dashboard)/money/{page,actions}.ts(x)`, `components/admin/money/*` | owner | Money book |
-| `/admin/whatsapp` | `(dashboard)/whatsapp/{page,actions}.ts(x)`, `components/admin/whatsapp/wa-buttons.tsx` | owner (sending a bill: staff) | Message log, Retry; actions: `sendBillWhatsApp`, `sendReminderNow`, `retryWhatsApp`, `setRemindersOn`, `setWaBillsEnabled`, `saveReminderSettings` |
+| `/admin/whatsapp` | `(dashboard)/whatsapp/{page,actions}.ts(x)`, `components/admin/whatsapp/wa-buttons.tsx` | owner (sending a bill: staff) | Message log (filter Meal passes), Retry; actions: `sendBillWhatsApp`, `sendPassNow` (owner), `sendReminderNow`, `retryWhatsApp`, `setRemindersOn`, `setWaBillsEnabled`, `saveReminderSettings` |
 | `/admin/customers`, `/[id]` | `(dashboard)/customers/…`, `components/admin/customer-*.tsx` | owner | Owed money, balance (paid extra/less), notes, delete, CSV |
 | `/admin/reports` | `(dashboard)/reports/page.tsx`, `components/admin/reports/bar-chart.tsx` | owner | |
 | `/admin/qr`, `/admin/print/qr` | `(dashboard)/qr/page.tsx`, `admin/print/qr/page.tsx`, `lib/qr.ts` | owner | |
@@ -81,7 +82,7 @@ Every action: `assertUser(access?)` (throws) → Zod parse (`lib/validators/*`) 
 | `meal-pass.ts` | `passEndsOn`, `mealsLeft`, `passStatus`, `mealOptions` (dishes a pass can cover, cap; `SwapRule` none / within cap (staff) / any (owner)), `checkPicks` |
 | `offers.ts` | `offersOn(rows, day)`, `offerPrice` (never above menu price), `applyOffers` (sets `price`/`wasPrice`), `offerEndsLabel` |
 | `paging.ts` | Admin list pages (10/25/50) |
-| `whatsapp/messages.ts` | WhatsApp template names + bodies (as submitted to Meta), `billMessage`, `dueReminderMessage`, `waLink` |
+| `whatsapp/messages.ts` | WhatsApp template names + bodies (as submitted to Meta), `billMessage`, `dueReminderMessage`, `mealPassMessage`, `waLink` |
 | `whatsapp/webhook.ts` | `verifySignature`, `parseWebhook` (statuses, STOP/START), `DELIVERY_RANK` |
 | `reminder-schedule.ts` | Weekly/monthly in IST: `lastScheduled`, `nextScheduled`, `reminderDue` (period key, 24 h catch-up) |
 | `dues-statement.ts` | `statementGroups` – unpaid bills + unbilled orders for the dues PDF |
@@ -100,6 +101,7 @@ Every action: `assertUser(access?)` (throws) → Zod parse (`lib/validators/*`) 
 | `admin-menu.ts` | Menu manager lists, `getMenuItemForEdit` |
 | `menu-prices.ts` | `loadMenuPrices` – DB prices for `pricing.ts`, today's offers applied (`{ offers: false }` for owner past-order edits) |
 | `meal-passes.ts` | `COUNTED_USES` (not cancelled/deleted), `getPasses` (+left/status), `activePassFor`, `livePasses` (live board) |
+| `pass-statement.ts` | `getPassStatement` (used/left per meal type, each meal with order # and dish), `passSendInfo` (phone, STOP, last statement sent), `passDay` |
 | `customer-balance.ts` | `COUNTED_BALANCE`, `balancesFor` (live board), `balanceOf`, `allBalances` (customers list), `shortBillsDue` (short bills still owed – Order history, customer page) |
 | `order-totals.ts` | `retotal(tx, orderId, tax)` after meal pass / balance lines change |
 | `offers.ts` | `getTodaysOffers` (cached per IST day, tag `menu`), `getMenuWithOffers` – used by `/`, `/menu`, counter order, live board (not the PDF menu or blog) |
@@ -107,13 +109,13 @@ Every action: `assertUser(access?)` (throws) → Zod parse (`lib/validators/*`) 
 | `cash.ts` | `today`, `dayBounds`, `moneyBetween`, drawer day + history |
 | `money-book.ts` | `getMoneyBook` (+ pay later, short-paid balances, extra sales tagged `linked`) |
 | `reports.ts` | `getReport` |
-| `../whatsapp/send.ts` | `getBillDoc`, `getStatementDoc`, `sendBill`, `sendDueReminder` (log + period claim), `autoSendBill` |
+| `../whatsapp/send.ts` | `getBillDoc`, `getStatementDoc`, `getPassDoc`, `sendBill`, `sendDueReminder` (log + period claim), `sendPassStatement`, `autoSendBill` |
 | `../whatsapp/reminders.ts` | `getReminderSettings`, `runDueReminders` |
 | `owed.ts` | `owedOrdersWhere`, `owedByCustomer` (unpaid earlier days + pay-later) |
 | `edit-switches.ts` | Owner switches for order/customer editing |
 | `blog-access.ts` | Blog visible to this viewer? |
 
-**Infra:** `whatsapp/index.ts` (server-only: `whatsappConfig` from env, `whatsapp()` client or null) · `db.ts` (Prisma singleton) · `auth/{session,dal,password}.ts` · `realtime.ts` (Postgres LISTEN/NOTIFY → SSE; events `selection`/`order`/`resync`) · `rate-limit.ts` (Postgres fixed window) · `request-ip.ts` · `uploads.ts` (sharp → WebP ≤1200px) · `qr.ts` · `site-url.ts` · `cart-store.ts` (zustand; guest `useCart`, counter `useCounterCart`) · `menu-types.ts` (client menu types, `HIGH_PROTEIN_MIN_G`=15, `LIGHT_MAX_KCAL`=300) · `payments.ts`, `expenses.ts` (labels for enums) · `articles.ts` (blog list) · `menu-pdf/` · `pdf-fonts.ts` (Figtree, shared by all PDFs) · `bill-pdf/document.tsx` (`BillPdf`, `DuesStatementPdf`, A5).
+**Infra:** `whatsapp/index.ts` (server-only: `whatsappConfig` from env, `whatsapp()` client or null) · `db.ts` (Prisma singleton) · `auth/{session,dal,password}.ts` · `realtime.ts` (Postgres LISTEN/NOTIFY → SSE; events `selection`/`order`/`resync`) · `rate-limit.ts` (Postgres fixed window) · `request-ip.ts` · `uploads.ts` (sharp → WebP ≤1200px) · `qr.ts` · `site-url.ts` · `cart-store.ts` (zustand; guest `useCart`, counter `useCounterCart`) · `menu-types.ts` (client menu types, `HIGH_PROTEIN_MIN_G`=15, `LIGHT_MAX_KCAL`=300) · `payments.ts`, `expenses.ts` (labels for enums) · `articles.ts` (blog list) · `menu-pdf/` · `pdf-fonts.ts` (Figtree, shared by all PDFs) · `bill-pdf/document.tsx` (`BillPdf`, `DuesStatementPdf`, `PassStatementPdf`, A5).
 
 **Validators (`lib/validators/`):** `place-order` (guest + counter), `selection`, `menu`, `order-edit`, `cash`, `money-book`, `settings`, `phone` (`INDIAN_MOBILE`), `whatsapp` (reminder settings).
 
@@ -129,7 +131,7 @@ Every action: `assertUser(access?)` (throws) → Zod parse (`lib/validators/*`) 
 | `OrderStatusLog` | Every status change with staff user (used by Undo) |
 | `Bill` | Dine-in: one per visit; takeaway: per order. `paymentMethod`, `paidAt`, `payLaterAt`; voided never deleted (`voidedAt`, `voidedOrderNumbers`) |
 | `Customer` | Keyed by 10-digit `phone`; consent, notes, counters; `remindersPaused`, `whatsappOptOutAt` (STOP) |
-| `WhatsAppMessage` | Every bill/reminder/pay-later note/payment received/first-visit welcome (`WELCOME`, `periodKey` "first-visit") sent: status SENDING→SENT→DELIVERED→READ / FAILED, `waId`, error, `periodKey` (unique per customer + kind), `attempts`, `auto` |
+| `WhatsAppMessage` | Every bill/reminder/pay-later note/payment received/first-visit welcome (`WELCOME`, `periodKey` "first-visit")/meal pass statement (`MEAL_PASS`, `mealPassId`) sent: status SENDING→SENT→DELIVERED→READ / FAILED, `waId`, error, `periodKey` (unique per customer + kind), `attempts`, `auto` |
 | `Selection` | Guest's live pick list per device (12 h TTL); staff watch it |
 | `StaffUser` | `role` STAFF/OWNER/DEVELOPER; `sessionVersion` bump = logout everywhere |
 | `CafeSettings` | Single row id=1: details, `fssaiLicence`, `gaMeasurementId` (→ `components/analytics/*` in root layout), `googlePlaceId` (home page reviews), `hours` JSON, switches, WhatsApp (`waBillsEnabled`, `dueReminders` + weekday/month day/hour/min), tax bps, card fee bps, `todaysPickId` |
@@ -176,7 +178,7 @@ Enum labels for UI: `PaymentMethod` → `lib/payments.ts` (legacy `CARD` = credi
 | Today's offer | `lib/offers.ts`, `lib/data/offers.ts`, `(dashboard)/offers/*`, `components/landing/todays-offers.tsx`, `components/menu/{price,offers-strip}.tsx` |
 | Customer balance | `lib/customer-balance.ts`, `lib/data/customer-balance.ts`, `(dashboard)/customers/balance-actions.ts`, `components/admin/balance-{box,entry-form}.tsx`, `components/admin/paid-difference.tsx`, `markBillPaid` |
 | Order totals after added lines | `lib/data/order-totals.ts` (`retotal`) |
-| Meal passes | `lib/meal-pass.ts`, `lib/data/meal-passes.ts`, `(dashboard)/passes/*`, `components/admin/passes/pass-forms.tsx`, `billing-panel.tsx` |
+| Meal passes | `lib/meal-pass.ts`, `lib/data/meal-passes.ts`, `lib/data/pass-statement.ts`, `(dashboard)/passes/*`, `components/admin/passes/pass-forms.tsx`, `billing-panel.tsx` |
 | Photos | `lib/uploads.ts`, `media/[...path]/route.ts`, `components/menu/item-art.tsx` |
 | Brand / theme tokens | `src/app/globals.css`, `components/brand/*`, `components/theme/*` |
 | Landing content | `components/landing/sections.tsx`, `components/landing/hero.tsx` |

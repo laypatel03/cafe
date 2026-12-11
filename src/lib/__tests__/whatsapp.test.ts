@@ -10,6 +10,7 @@ import {
   payLaterMessage,
   paymentReceivedMessage,
   googleReviewUrl,
+  mealPassMessage,
   waLink,
   WA_TEMPLATE_INFO,
   WA_TEMPLATES,
@@ -24,6 +25,30 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 describe("WhatsApp messages", () => {
+  it("fills the meal pass update: plain wording, meals used and left, last day", () => {
+    const m = mealPassMessage({
+      guestName: "Ravi Patel",
+      cafeName: "Healthy Hunger",
+      number: 12,
+      planName: "Bowl + smoothie",
+      used: "9 bowls + 7 smoothies",
+      left: "17 bowls + 19 smoothies",
+      endsOn: "30 Dec 2026",
+    });
+    expect(m.template).toBe("mealPass");
+    expect(m.params).toEqual([
+      "Ravi",
+      "Healthy Hunger",
+      "#12 Bowl + smoothie",
+      "9 bowls + 7 smoothies",
+      "17 bowls + 19 smoothies",
+      "30 Dec 2026",
+    ]);
+    expect(m.text).toContain("Meals left: 17 bowls + 19 smoothies");
+    expect(m.text).toContain("Valid till: 30 Dec 2026");
+    expect(m.text).not.toMatch(/\{\{/);
+    expect(WA_TEMPLATE_INFO.mealPass.vars).toHaveLength(m.params.length);
+  });
   it("fills the welcome template with the Google review link", () => {
     const url = googleReviewUrl(" ChIJabc123 ");
     expect(url).toBe("https://search.google.com/local/writereview?placeid=ChIJabc123");
@@ -272,6 +297,10 @@ describe("SMS when WhatsApp can't deliver", () => {
     expect(smsText({ ...base, kind: "DUE_REMINDER" })).toContain("₹418 is due");
     expect(smsText({ ...base, kind: "WELCOME", reviewUrl: "https://g.co/r" })).toContain("https://g.co/r");
     expect(smsText({ ...base, kind: "BILL" })).not.toMatch(/PDF/);
+    expect(
+      smsText({ ...base, kind: "MEAL_PASS", pass: { number: 12, left: "3 bowls", endsOn: "30 Dec 2026" } }),
+    ).toBe("Hi Asha, your meal pass #12 at Healthy Hunger: 3 bowls left, valid till 30 Dec 2026.");
+    expect(smsText({ ...base, kind: "MEAL_PASS" })).toContain("meal pass");
   });
   it("opens the messages app with the Indian number and the text", () => {
     expect(smsLink("9876543210", "Hi & bye")).toBe("sms:+919876543210?&body=Hi%20%26%20bye");

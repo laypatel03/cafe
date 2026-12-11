@@ -20,12 +20,15 @@ import {
   whatsappBusinessAccountId,
   whatsappReady,
 } from "@/lib/whatsapp";
+import { COUNTED_USES } from "@/lib/data/meal-passes";
 import { getCafeDetails } from "@/lib/data/menu";
+import { passDay } from "@/lib/data/pass-statement";
+import { mealsLeft, mealsSummary, readParts } from "@/lib/meal-pass";
 
 export const metadata = { title: "WhatsApp" };
 
 const Filters = z.object({
-  show: z.enum(["all", "failed", "BILL", "DUE_REMINDER", "WELCOME"]).catch("all"),
+  show: z.enum(["all", "failed", "BILL", "DUE_REMINDER", "WELCOME", "MEAL_PASS"]).catch("all"),
   page: z.coerce.number().int().min(1).max(10000).catch(1),
   per: z.string().optional().catch(undefined),
 });
@@ -40,6 +43,7 @@ const SHOW: {
   { id: "BILL", label: "Bills", where: { kind: { in: ["BILL", "PAY_LATER", "PAYMENT_RECEIVED"] } } },
   { id: "DUE_REMINDER", label: "Reminders", where: { kind: "DUE_REMINDER" } },
   { id: "WELCOME", label: "Welcome", where: { kind: "WELCOME" } },
+  { id: "MEAL_PASS", label: "Meal passes", where: { kind: "MEAL_PASS" } },
 ];
 
 // always with a word, never colour alone
@@ -116,8 +120,28 @@ export default async function WhatsAppPage({ searchParams }: PageProps<"/admin/w
     orderBy: { createdAt: "desc" },
     skip: (page - 1) * perPage,
     take: perPage,
-    include: { bill: { select: { number: true } }, sentBy: { select: { name: true } } },
+    include: {
+      bill: { select: { number: true } },
+      sentBy: { select: { name: true } },
+      mealPass: {
+        select: {
+          number: true,
+          endsOn: true,
+          parts: true,
+          uses: { where: COUNTED_USES, select: { part: true } },
+        },
+      },
+    },
   });
+  // a meal pass as it stands now, for the SMS fallback
+  const passNow = (p: NonNullable<(typeof messages)[number]["mealPass"]>) => {
+    const parts = readParts(p.parts);
+    return {
+      number: p.number,
+      left: mealsSummary(parts, mealsLeft({ parts }, p.uses)),
+      endsOn: passDay(p.endsOn),
+    };
+  };
   // a failed message can go as a plain SMS from the counter phone instead
   const cafe = messages.some((m) => m.status === "FAILED") ? await getCafeDetails() : null;
   const sms = (m: (typeof messages)[number]) =>
@@ -130,6 +154,7 @@ export default async function WhatsAppPage({ searchParams }: PageProps<"/admin/w
         amountPaise: m.amountPaise,
         billNumber: m.bill?.number,
         reviewUrl: cafe?.googlePlaceId ? googleReviewUrl(cafe.googlePlaceId) : null,
+        pass: m.mealPass ? passNow(m.mealPass) : null,
       }),
     );
   const href = (to: { page: number; perPage: number }, show = f.show) => {
@@ -278,13 +303,15 @@ export default async function WhatsAppPage({ searchParams }: PageProps<"/admin/w
                   {STATUS[m.status].label}
                 </span>
                 <p className="flex-1 font-semibold">
-                  {m.kind === "WELCOME"
-                    ? "Welcome + review link"
-                    : m.kind === "DUE_REMINDER"
-                      ? "Due reminder"
-                      : m.kind === "PAYMENT_RECEIVED"
-                        ? `Payment received · ${m.billIds.length} ${m.billIds.length === 1 ? "bill" : "bills"}`
-                        : `${m.kind === "PAY_LATER" ? "Pay later note" : "Bill"}${m.bill ? ` #${m.bill.number}` : ""}`}{" "}
+                  {m.kind === "MEAL_PASS"
+                    ? `Meal pass${m.mealPass ? ` #${m.mealPass.number}` : ""}`
+                    : m.kind === "WELCOME"
+                      ? "Welcome + review link"
+                      : m.kind === "DUE_REMINDER"
+                        ? "Due reminder"
+                        : m.kind === "PAYMENT_RECEIVED"
+                          ? `Payment received · ${m.billIds.length} ${m.billIds.length === 1 ? "bill" : "bills"}`
+                          : `${m.kind === "PAY_LATER" ? "Pay later note" : "Bill"}${m.bill ? ` #${m.bill.number}` : ""}`}{" "}
                   ·{" "}
                   {m.customerId ? (
                     <Link href={`/admin/customers/${m.customerId}`} className="hover:underline">
@@ -295,7 +322,9 @@ export default async function WhatsAppPage({ searchParams }: PageProps<"/admin/w
                   )}{" "}
                   <span className="tabular font-normal text-muted-foreground">{m.phone}</span>
                 </p>
-                <span className="tabular font-semibold">{formatINR(toRupees(m.amountPaise))}</span>
+                {m.kind !== "MEAL_PASS" && (
+                  <span className="tabular font-semibold">{formatINR(toRupees(m.amountPaise))}</span>
+                )}
                 {m.status === "FAILED" && <RetryWhatsAppButton id={m.id} />}
                 {m.status === "FAILED" && (
                   <Button asChild size="sm" variant="outline" className="rounded-full">

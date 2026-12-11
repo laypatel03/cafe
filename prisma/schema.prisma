@@ -81,6 +81,7 @@ enum WaKind {
   PAY_LATER // short thank-you when a bill goes on pay later (no PDF – the weekly reminder carries it)
   PAYMENT_RECEIVED // pay-later bills paid off: one message for the payment, with a receipt PDF
   WELCOME // once per guest, after their first visit: thanks + the Google review link
+  MEAL_PASS // a meal pass statement sent by hand: meals used and left, with a PDF
 }
 
 enum WaStatus {
@@ -459,37 +460,38 @@ model MealPlan {
 /// One customer's pass. The plan's rules are copied in, so editing a plan never changes passes sold.
 /// Meals left = plan counts minus uses on orders that aren't cancelled or deleted.
 model MealPass {
-  id            String         @id @default(cuid())
-  number        Int            @unique @default(autoincrement())
+  id            String            @id @default(cuid())
+  number        Int               @unique @default(autoincrement())
   customerId    String?
-  customer      Customer?      @relation(fields: [customerId], references: [id], onDelete: SetNull)
+  customer      Customer?         @relation(fields: [customerId], references: [id], onDelete: SetNull)
   // snapshot, kept if the customer record is deleted on request
   customerName  String
   customerPhone String?
   planId        String?
-  plan          MealPlan?      @relation(fields: [planId], references: [id], onDelete: SetNull)
+  plan          MealPlan?         @relation(fields: [planId], references: [id], onDelete: SetNull)
   planName      String
   pricePaise    Int
   /// the plan's meal types when sold
-  parts         Json           @default("[]")
+  parts         Json              @default("[]")
   /// yyyy-mm-dd, IST, inclusive; unused meals lapse after endsOn
   startsOn      String
   endsOn        String
   method        PaymentMethod
   /// the money in: an ExtraSale, so it shows in the money book and cash drawer
-  saleId        String?        @unique
-  sale          ExtraSale?     @relation("PassSale", fields: [saleId], references: [id], onDelete: SetNull)
+  saleId        String?           @unique
+  sale          ExtraSale?        @relation("PassSale", fields: [saleId], references: [id], onDelete: SetNull)
   soldById      String?
-  soldBy        StaffUser?     @relation("PassesSold", fields: [soldById], references: [id], onDelete: SetNull)
+  soldBy        StaffUser?        @relation("PassesSold", fields: [soldById], references: [id], onDelete: SetNull)
   refundedAt    DateTime?
   refundPaise   Int?
   refundMethod  PaymentMethod?
   refundNote    String?
   /// the money back: a minus ExtraSale
-  refundSaleId  String?        @unique
-  refundSale    ExtraSale?     @relation("PassRefund", fields: [refundSaleId], references: [id], onDelete: SetNull)
+  refundSaleId  String?           @unique
+  refundSale    ExtraSale?        @relation("PassRefund", fields: [refundSaleId], references: [id], onDelete: SetNull)
   uses          MealPassUse[]
-  createdAt     DateTime       @default(now())
+  waMessages    WhatsAppMessage[]
+  createdAt     DateTime          @default(now())
 
   @@index([customerId])
   @@index([endsOn])
@@ -575,6 +577,8 @@ model WhatsAppMessage {
   billId      String?
   bill        Bill?      @relation(fields: [billId], references: [id], onDelete: SetNull)
   billIds     String[]   @default([]) // PAYMENT_RECEIVED: every bill paid in that payment
+  mealPassId  String? // MEAL_PASS: the pass the statement is for
+  mealPass    MealPass?  @relation(fields: [mealPassId], references: [id], onDelete: SetNull)
   phone       String // 10 digits, as sent
   guestName   String
   text        String // the message as the guest reads it
@@ -593,6 +597,7 @@ model WhatsAppMessage {
   @@unique([customerId, kind, periodKey])
   @@index([createdAt])
   @@index([billId])
+  @@index([mealPassId])
 }
 
 /// What Meta has for each WhatsApp template (key = WA_TEMPLATES key): the approved wording the app writes
