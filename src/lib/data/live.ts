@@ -46,6 +46,7 @@ export type LiveOrder = {
   /** bills combine one guest's dine-in orders */
   customerId: string | null;
   billId: string | null;
+  billNumber: number | null;
   /** its bill is paid (a takeaway can be paid before it is picked up) */
   paid: boolean;
   customerName: string;
@@ -128,7 +129,7 @@ export async function getLiveBoard(role: Role): Promise<LiveBoard> {
       orderBy: { createdAt: "desc" },
       include: {
         items: true,
-        bill: { select: { paidAt: true, payLaterAt: true } },
+        bill: { select: { number: true, paidAt: true, payLaterAt: true } },
         customer: { select: { whatsappOptOutAt: true, waBillsPaused: true } },
         statusLogs: {
           orderBy: { createdAt: "asc" },
@@ -278,6 +279,7 @@ export async function getLiveBoard(role: Role): Promise<LiveBoard> {
       cancelReason: o.cancelReason,
       customerId: o.customerId,
       billId: o.billId,
+      billNumber: o.bill?.number ?? null,
       paid: !!o.bill?.paidAt,
       customerName: o.customerName,
       customerPhone: o.customerPhone && (role === "OWNER" ? o.customerPhone : maskPhone(o.customerPhone)),

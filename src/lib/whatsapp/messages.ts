@@ -360,7 +360,7 @@ export function smsText(m: {
   amountPaise: number;
   billNumber?: number | null;
   reviewUrl?: string | null;
-  /** PASS_INVOICE: private link to the invoice PDF (an SMS can't attach it) */
+  /** BILL / PAY_LATER / PASS_INVOICE: private link to the PDF (an SMS can't attach it) */
   invoiceUrl?: string | null;
   /** MEAL_PASS: the pass as it stands now */
   pass?: { number: number; left: string; endsOn: string } | null;
@@ -369,11 +369,11 @@ export function smsText(m: {
   const amount = rupees(m.amountPaise);
   switch (m.kind) {
     case "BILL":
-      return `${hi} thank you for eating at ${m.cafeName}! ${m.billNumber ? `Bill #${m.billNumber}: ` : "Your bill: "}${amount}. See you again soon!`;
+      return `${hi} thank you for eating at ${m.cafeName}! ${m.billNumber ? `Bill #${m.billNumber}: ` : "Your bill: "}${amount}. See you again soon!${m.invoiceUrl ? ` View bill: ${m.invoiceUrl}` : ""}`;
     case "DUE_REMINDER":
       return `${hi} a gentle reminder from ${m.cafeName}: ${amount} is due. You can pay at the counter on your next visit. Thank you!`;
     case "PAY_LATER":
-      return `${hi} thank you for eating at ${m.cafeName}! ${amount} has been added to your account, to pay on your next visit.`;
+      return `${hi} thank you for eating at ${m.cafeName}! ${amount} has been added to your account, to pay on your next visit.${m.invoiceUrl ? ` View bill: ${m.invoiceUrl}` : ""}`;
     case "PAYMENT_RECEIVED":
       return `${hi} thank you! We've received ${amount} at ${m.cafeName}.`;
     case "WELCOME":

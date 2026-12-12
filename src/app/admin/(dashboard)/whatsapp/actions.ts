@@ -10,9 +10,10 @@ import { ReminderSettingsSchema, TemplateTextSchema } from "@/lib/validators/wha
 import { paymentTemplateReady } from "@/lib/whatsapp";
 import { submitTemplate } from "@/lib/whatsapp/templates";
 import { passDay } from "@/lib/data/pass-statement";
-import { passInvoiceUrl } from "@/lib/invoice-link";
+import { billInvoiceUrl, passInvoiceUrl } from "@/lib/invoice-link";
 import { smsLink, smsText } from "@/lib/whatsapp/messages";
 import {
+  getBillDoc,
   getPassInvoiceDoc,
   sendBill,
   sendDueReminder,
@@ -99,6 +100,37 @@ export async function sendPassInvoiceNow(passId: string): Promise<SendResult> {
   refresh();
   revalidatePath("/admin/passes");
   return res;
+}
+
+/**
+ * Staff, from Live orders: the bill by SMS instead of WhatsApp – an sms: link that opens the phone's
+ * messages app with the total and a private link to the bill PDF (staff press Send).
+ */
+export async function billSmsLink(
+  billId: string,
+): Promise<{ ok: true; link: string } | { ok: false; error: string }> {
+  const me = await allowed("team");
+  if ("error" in me) return { ok: false, error: me.error };
+  const id = Id.safeParse(billId);
+  if (!id.success) return { ok: false, error: "Bill not found." };
+  const found = await getBillDoc(id.data);
+  if (!found) return { ok: false, error: "Bill not found." };
+  if (found.voided) return { ok: false, error: `Bill #${found.doc.number} is void.` };
+  if (!found.phone) return { ok: false, error: "This bill has no phone number." };
+  const customer = found.customerId
+    ? await db.customer.findUnique({ where: { id: found.customerId }, select: { whatsappOptOutAt: true } })
+    : null;
+  if (customer?.whatsappOptOutAt) return { ok: false, error: "This guest asked not to get messages." };
+  const { doc } = found;
+  const text = smsText({
+    kind: doc.status.kind === "PAY_LATER" ? "PAY_LATER" : "BILL",
+    guestName: doc.guestName,
+    cafeName: doc.cafe.name,
+    amountPaise: doc.totalPaise,
+    billNumber: doc.number,
+    invoiceUrl: billInvoiceUrl(id.data),
+  });
+  return { ok: true, link: smsLink(found.phone, text) };
 }
 
 /**

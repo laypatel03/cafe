@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   retryWhatsApp,
   sendBillNow,
+  billSmsLink,
   passInvoiceSmsLink,
   sendPassInvoiceNow,
   sendPassNow,
@@ -260,6 +261,49 @@ export function BillsSwitch({ customer }: { customer: { id: string; on: boolean 
 }
 
 /** Staff: send this bill to the guest on WhatsApp by hand (payments outside Live orders don't send). */
+/**
+ * Staff, on Live orders: send the bill on WhatsApp (the PDF) or by SMS (the total and a private link
+ * to the PDF, from this phone's messages app).
+ */
+export function BillSendButtons({
+  bill,
+  compact = false,
+}: {
+  bill: { id: string; number: number };
+  compact?: boolean;
+}) {
+  const [pending, run] = useSend(() => sendBillNow(bill.id), `Bill #${bill.number} sent on WhatsApp`);
+  const [smsPending, startSms] = useTransition();
+  const sms = () =>
+    startSms(async () => {
+      const res = await billSmsLink(bill.id);
+      // sms: opens the messages app; a new tab would be blocked after the await
+      if (res.ok) window.location.href = res.link;
+      else toast.error(res.error);
+    });
+  const size = compact ? "xs" : "sm";
+  return (
+    <span className="inline-flex flex-wrap items-center gap-1.5">
+      <Button size={size} variant="outline" className="rounded-full" disabled={pending} onClick={run}>
+        {pending ? (
+          <LoaderCircle className="animate-spin" data-icon="inline-start" />
+        ) : (
+          <MessageCircle data-icon="inline-start" />
+        )}
+        {compact ? "WhatsApp" : "Bill on WhatsApp"}
+      </Button>
+      <Button size={size} variant="outline" className="rounded-full" disabled={smsPending} onClick={sms}>
+        {smsPending ? (
+          <LoaderCircle className="animate-spin" data-icon="inline-start" />
+        ) : (
+          <MessageSquareText data-icon="inline-start" />
+        )}
+        {compact ? "SMS" : "Bill by SMS"}
+      </Button>
+    </span>
+  );
+}
+
 export function SendBillButton({ bill }: { bill: { id: string; number: number } }) {
   const [pending, run] = useSend(() => sendBillNow(bill.id), `Bill #${bill.number} sent on WhatsApp`);
   return (

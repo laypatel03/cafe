@@ -185,6 +185,8 @@ export async function getPassDoc(passId: string) {
   return { ...found, doc };
 }
 
+export const renderBillPdf = (doc: BillDoc) => renderToBuffer(BillPdf({ bill: doc }));
+
 export const passPdfName = (number: number) => `Meal-pass-${number}.pdf`;
 
 export const renderPassPdf = (doc: PassStatementDoc) => renderToBuffer(PassStatementPdf({ doc }));

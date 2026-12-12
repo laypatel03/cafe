@@ -19,6 +19,7 @@ import { BillingPanel } from "./billing-panel";
 import { NewOrderAlert } from "./new-order-alert";
 import { type EditableLine, ItemLinesEditor, otherItems, toEditableLines } from "./item-lines-editor";
 import { WaStatusLine } from "@/components/admin/whatsapp/wa-status-line";
+import { BillSendButtons } from "@/components/admin/whatsapp/wa-buttons";
 import { OrderStatusBadge } from "./order-status-badge";
 import { undoStep } from "./undo-step";
 
@@ -246,6 +247,11 @@ function OrderCard({
       </p>
       {/* the bill is done – show whether it reached the guest on WhatsApp */}
       {done && o.status !== "CANCELLED" && <WaStatusLine wa={o.wa} className="mt-2" />}
+      {done && o.status !== "CANCELLED" && o.billId && o.customerPhone && (
+        <div className="mt-2">
+          <BillSendButtons bill={{ id: o.billId, number: o.billNumber ?? o.number }} />
+        </div>
+      )}
       {done && o.status !== "CANCELLED" && o.firstVisit && <WelcomeSmsButton orderId={o.id} />}
 
       {!done && (
