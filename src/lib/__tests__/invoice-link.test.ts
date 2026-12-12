@@ -32,4 +32,23 @@ describe("meal pass invoice link", () => {
     expect(text).toContain("Valid till 30 Dec 2026");
     expect(text).toContain("Invoice: https://example.com/invoice/pass/x?t=y");
   });
+
+  it("bill links are separate from pass links", async () => {
+    const { billInvoiceUrl, invoiceTokenOk } = await import("@/lib/invoice-link");
+    const url = new URL(billInvoiceUrl("same_id"));
+    expect(url.pathname).toBe("/invoice/bill/same_id");
+    const t = url.searchParams.get("t");
+    expect(invoiceTokenOk("bill", "same_id", t)).toBe(true);
+    // a bill's token never opens a pass with the same id
+    expect(invoiceTokenOk("pass", "same_id", t)).toBe(false);
+  });
+
+  it("puts the bill link in the bill and pay-later SMS", async () => {
+    const { smsText } = await import("@/lib/whatsapp/messages");
+    const base = { guestName: "Ravi", cafeName: "Healthy Hunger", amountPaise: 24900, billNumber: 14 };
+    const url = "https://example.com/invoice/bill/b?t=x";
+    expect(smsText({ ...base, kind: "BILL", invoiceUrl: url })).toContain(`View bill: ${url}`);
+    expect(smsText({ ...base, kind: "PAY_LATER", invoiceUrl: url })).toContain(`View bill: ${url}`);
+    expect(smsText({ ...base, kind: "BILL" })).not.toContain("View bill");
+  });
 });

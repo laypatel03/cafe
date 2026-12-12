@@ -23,6 +23,7 @@ import {
 } from "@/app/admin/(dashboard)/actions";
 import { BalanceBox } from "@/components/admin/balance-box";
 import { WaStatusLine } from "@/components/admin/whatsapp/wa-status-line";
+import { BillSendButtons } from "@/components/admin/whatsapp/wa-buttons";
 import { MealPassBox } from "@/components/admin/passes/pass-forms";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -473,6 +474,12 @@ function PayLaterGuestCard({ bills, onChanged }: { bills: LiveBill[]; onChanged:
                   · {b.type === "PARCEL" ? "Takeaway" : "Dine-in"} · {shortWhen(b.payLaterAt ?? b.createdAt)}
                 </span>
                 <WaStatusLine wa={b.wa} className="mt-0.5" />
+                {/* bills without a phone are keyed by the bill */}
+                {!b.guestKey.startsWith("bill:") && (
+                  <span className="mt-1 block">
+                    <BillSendButtons compact bill={{ id: b.id, number: b.number }} />
+                  </span>
+                )}
               </label>
               <span className="tabular text-sm font-semibold">{formatINR(toRupees(b.totalPaise))}</span>
               <Button asChild size="icon-sm" variant="ghost" aria-label={`Print bill #${b.number}`}>
