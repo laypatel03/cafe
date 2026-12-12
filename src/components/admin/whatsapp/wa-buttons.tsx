@@ -1,12 +1,13 @@
 "use client";
 
-import { Download, LoaderCircle, MessageCircle, RotateCw, Send } from "lucide-react";
+import { Download, LoaderCircle, MessageCircle, MessageSquareText, RotateCw, Send } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState, useTransition } from "react";
 import { toast } from "sonner";
 import {
   retryWhatsApp,
   sendBillNow,
+  passInvoiceSmsLink,
   sendPassInvoiceNow,
   sendPassNow,
   sendReminderNow,
@@ -69,6 +70,14 @@ export function SendPassInvoiceButton({
   prominent?: boolean;
 }) {
   const [pending, run] = useSend(() => sendPassInvoiceNow(pass.id), `Invoice for pass #${pass.number} sent`);
+  const [smsPending, startSms] = useTransition();
+  const sms = () =>
+    startSms(async () => {
+      const res = await passInvoiceSmsLink(pass.id);
+      // sms: opens the messages app; a new tab would be blocked after the await
+      if (res.ok) window.location.href = res.link;
+      else toast.error(res.error);
+    });
   if (!pass.phone || pass.optedOut)
     return (
       <Button asChild size="sm" variant="outline" className="rounded-full">
@@ -91,7 +100,15 @@ export function SendPassInvoiceButton({
         ) : (
           <Send data-icon="inline-start" />
         )}
-        {last ? "Send invoice again" : "Send invoice"}
+        {last ? "Invoice again on WhatsApp" : "Invoice on WhatsApp"}
+      </Button>
+      <Button size="sm" variant="outline" className="rounded-full" disabled={smsPending} onClick={sms}>
+        {smsPending ? (
+          <LoaderCircle className="animate-spin" data-icon="inline-start" />
+        ) : (
+          <MessageSquareText data-icon="inline-start" />
+        )}
+        Invoice by SMS
       </Button>
       {last && <span className="text-xs text-muted-foreground">Invoice: {last}</span>}
     </span>

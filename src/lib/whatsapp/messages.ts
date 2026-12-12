@@ -360,6 +360,8 @@ export function smsText(m: {
   amountPaise: number;
   billNumber?: number | null;
   reviewUrl?: string | null;
+  /** PASS_INVOICE: private link to the invoice PDF (an SMS can't attach it) */
+  invoiceUrl?: string | null;
   /** MEAL_PASS: the pass as it stands now */
   pass?: { number: number; left: string; endsOn: string } | null;
 }) {
@@ -377,7 +379,7 @@ export function smsText(m: {
     case "WELCOME":
       return `${hi} thank you for visiting ${m.cafeName} for the first time!${m.reviewUrl ? ` If you enjoyed it, a Google review helps us a lot: ${m.reviewUrl}` : ""}`;
     case "PASS_INVOICE":
-      return `${hi} thank you for buying ${m.pass ? `meal pass #${m.pass.number}` : "a meal pass"} at ${m.cafeName}! Paid: ${amount}.${m.pass ? ` Valid till ${m.pass.endsOn}.` : ""}`;
+      return `${hi} thank you for buying ${m.pass ? `meal pass #${m.pass.number}` : "a meal pass"} at ${m.cafeName}! Paid: ${amount}.${m.pass ? ` Valid till ${m.pass.endsOn}.` : ""}${m.invoiceUrl ? ` Invoice: ${m.invoiceUrl}` : ""}`;
     case "MEAL_PASS":
       return m.pass
         ? `${hi} your meal pass #${m.pass.number} at ${m.cafeName}: ${m.pass.left} left, valid till ${m.pass.endsOn}.`

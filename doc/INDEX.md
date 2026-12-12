@@ -23,6 +23,7 @@ no WebGL (hero = dish card stack), no tables (one café QR, `/t/*` redirects), l
 | `/admin/menu` | `(dashboard)/menu/{page,actions}.ts(x)`, `menu/items/{new,[id]}`, `components/admin/menu/*` | staff (sold-out only) / owner | |
 | `/admin/offers` | `(dashboard)/offers/{page,actions}.ts(x)`, `components/admin/offers/offer-form.tsx` | owner / developer | Today's offer: dish, offer price, days |
 | `/admin/passes` | `(dashboard)/passes/{page,actions}.ts(x)`, `components/admin/passes/pass-forms.tsx` | owner (use at billing: staff) | Meal pass plans, passes, refunds, Send on WhatsApp (`SendPassButton`) |
+| `/invoice/pass/[id]?t=` | `app/invoice/pass/[id]/route.ts` → `lib/invoice-link.ts`, `getPassInvoiceDoc` | public with a signed token | Meal pass invoice PDF from the invoice SMS |
 | `/admin/passes/[id]/invoice` | `(dashboard)/passes/[id]/invoice/route.ts` → `whatsapp/send.ts` `getPassInvoiceDoc`/`renderPassInvoicePdf` | owner | Meal pass invoice PDF (download) |
 | `/admin/passes/[id]/pdf` | `(dashboard)/passes/[id]/pdf/route.ts` → `whatsapp/send.ts` `getPassDoc`/`renderPassPdf` | owner | Meal pass statement PDF (download) |
 | `/admin/orders` | `(dashboard)/orders/{page,actions}.ts(x)`, `components/admin/orders/*` | staff / owner | History, filters, pay-later, edit (owner switch) |
@@ -31,7 +32,7 @@ no WebGL (hero = dish card stack), no tables (one café QR, `/t/*` redirects), l
 | `/admin/cash` | `(dashboard)/cash/{page,actions}.ts(x)`, `components/admin/cash/cash-forms.tsx` | staff | Drawer open/close |
 | `/admin/expenses` | `(dashboard)/expenses/page.tsx` (actions in `cash/actions.ts`) | staff (today) / owner (any period) | |
 | `/admin/money` | `(dashboard)/money/{page,actions}.ts(x)`, `components/admin/money/*` | owner | Money book |
-| `/admin/whatsapp` | `(dashboard)/whatsapp/{page,actions}.ts(x)`, `components/admin/whatsapp/wa-buttons.tsx` | owner (sending a bill: staff) | Message log (filter Meal passes), Retry; actions: `sendBillWhatsApp`, `sendPassNow`, `sendPassInvoiceNow` (owner), `sendReminderNow`, `retryWhatsApp`, `setRemindersOn`, `setWaBillsEnabled`, `saveReminderSettings` |
+| `/admin/whatsapp` | `(dashboard)/whatsapp/{page,actions}.ts(x)`, `components/admin/whatsapp/wa-buttons.tsx` | owner (sending a bill: staff) | Message log (filter Meal passes), Retry; actions: `sendBillWhatsApp`, `sendPassNow`, `sendPassInvoiceNow`, `passInvoiceSmsLink` (owner), `sendReminderNow`, `retryWhatsApp`, `setRemindersOn`, `setWaBillsEnabled`, `saveReminderSettings` |
 | `/admin/customers`, `/[id]` | `(dashboard)/customers/…`, `components/admin/customer-*.tsx` | owner | Owed money, balance (paid extra/less), notes, delete, CSV |
 | `/admin/reports` | `(dashboard)/reports/page.tsx`, `components/admin/reports/bar-chart.tsx` | owner | |
 | `/admin/qr`, `/admin/print/qr` | `(dashboard)/qr/page.tsx`, `admin/print/qr/page.tsx`, `lib/qr.ts` | owner | |
@@ -116,7 +117,7 @@ Every action: `assertUser(access?)` (throws) → Zod parse (`lib/validators/*`) 
 | `edit-switches.ts` | Owner switches for order/customer editing |
 | `blog-access.ts` | Blog visible to this viewer? |
 
-**Infra:** `whatsapp/index.ts` (server-only: `whatsappConfig` from env, `whatsapp()` client or null) · `db.ts` (Prisma singleton) · `auth/{session,dal,password}.ts` · `realtime.ts` (Postgres LISTEN/NOTIFY → SSE; events `selection`/`order`/`resync`) · `rate-limit.ts` (Postgres fixed window) · `request-ip.ts` · `uploads.ts` (sharp → WebP ≤1200px) · `qr.ts` · `site-url.ts` · `cart-store.ts` (zustand; guest `useCart`, counter `useCounterCart`) · `menu-types.ts` (client menu types, `HIGH_PROTEIN_MIN_G`=15, `LIGHT_MAX_KCAL`=300) · `payments.ts`, `expenses.ts` (labels for enums) · `articles.ts` (blog list) · `menu-pdf/` · `pdf-fonts.ts` (Figtree, shared by all PDFs) · `bill-pdf/document.tsx` (`BillPdf`, `DuesStatementPdf`, `PassStatementPdf`, A5).
+**Infra:** `invoice-link.ts` (signed private link to a pass invoice for SMS: `passInvoiceUrl`, `passInvoiceTokenOk`) · `whatsapp/index.ts` (server-only: `whatsappConfig` from env, `whatsapp()` client or null) · `db.ts` (Prisma singleton) · `auth/{session,dal,password}.ts` · `realtime.ts` (Postgres LISTEN/NOTIFY → SSE; events `selection`/`order`/`resync`) · `rate-limit.ts` (Postgres fixed window) · `request-ip.ts` · `uploads.ts` (sharp → WebP ≤1200px) · `qr.ts` · `site-url.ts` · `cart-store.ts` (zustand; guest `useCart`, counter `useCounterCart`) · `menu-types.ts` (client menu types, `HIGH_PROTEIN_MIN_G`=15, `LIGHT_MAX_KCAL`=300) · `payments.ts`, `expenses.ts` (labels for enums) · `articles.ts` (blog list) · `menu-pdf/` · `pdf-fonts.ts` (Figtree, shared by all PDFs) · `bill-pdf/document.tsx` (`BillPdf`, `DuesStatementPdf`, `PassStatementPdf`, A5).
 
 **Validators (`lib/validators/`):** `place-order` (guest + counter), `selection`, `menu`, `order-edit`, `cash`, `money-book`, `settings`, `phone` (`INDIAN_MOBILE`), `whatsapp` (reminder settings).
 

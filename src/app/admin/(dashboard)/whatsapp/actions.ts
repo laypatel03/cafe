@@ -9,7 +9,11 @@ import { fieldErrors, type FormState } from "@/lib/validators/menu";
 import { ReminderSettingsSchema, TemplateTextSchema } from "@/lib/validators/whatsapp";
 import { paymentTemplateReady } from "@/lib/whatsapp";
 import { submitTemplate } from "@/lib/whatsapp/templates";
+import { passDay } from "@/lib/data/pass-statement";
+import { passInvoiceUrl } from "@/lib/invoice-link";
+import { smsLink, smsText } from "@/lib/whatsapp/messages";
 import {
+  getPassInvoiceDoc,
   sendBill,
   sendDueReminder,
   sendPassInvoice,
@@ -95,6 +99,33 @@ export async function sendPassInvoiceNow(passId: string): Promise<SendResult> {
   refresh();
   revalidatePath("/admin/passes");
   return res;
+}
+
+/**
+ * Owner: the invoice by SMS instead of WhatsApp – an sms: link that opens the phone's messages app
+ * with the amount, dates and a private link to the invoice PDF (staff press Send).
+ */
+export async function passInvoiceSmsLink(
+  passId: string,
+): Promise<{ ok: true; link: string } | { ok: false; error: string }> {
+  const me = await allowed("OWNER");
+  if ("error" in me) return { ok: false, error: me.error };
+  const id = Id.safeParse(passId);
+  if (!id.success) return { ok: false, error: "Meal pass not found." };
+  const found = await getPassInvoiceDoc(id.data);
+  if (!found) return { ok: false, error: "Meal pass not found." };
+  if (!found.phone) return { ok: false, error: "There's no phone number for this guest." };
+  if (found.customer?.whatsappOptOutAt) return { ok: false, error: "This guest asked not to get messages." };
+  const { pass, doc } = found;
+  const text = smsText({
+    kind: "PASS_INVOICE",
+    guestName: pass.customerName,
+    cafeName: doc.cafe.name,
+    amountPaise: pass.pricePaise,
+    pass: { number: pass.number, left: "", endsOn: passDay(pass.endsOn) },
+    invoiceUrl: passInvoiceUrl(pass.id),
+  });
+  return { ok: true, link: smsLink(found.phone, text) };
 }
 
 /** Owner: send a failed message again (a new message, built from today's bill or dues). */
