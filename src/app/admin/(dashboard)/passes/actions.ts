@@ -2,6 +2,7 @@
 
 import { z } from "zod";
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import { AuthError, assertUser, type CurrentUser, type Access } from "@/lib/auth/dal";
 import { today } from "@/lib/data/cash";
 import { activePassFor, activePassesFor, COUNTED_USES } from "@/lib/data/meal-passes";
@@ -30,6 +31,11 @@ import {
   SellPassSchema,
 } from "@/lib/validators/meal-pass";
 import { fieldErrors, type FormState } from "@/lib/validators/menu";
+import { autoSendPassInvoice, passInvoiceGoesByItself } from "@/lib/whatsapp/send";
+
+/** A sale also says which pass it made and whether its invoice goes on WhatsApp by itself. */
+export type SellState =
+  (FormState & { pass?: { id: string; number: number }; invoiceSent?: boolean }) | undefined;
 
 type Fail = { ok: false; error: string };
 
@@ -101,7 +107,7 @@ export async function setMealPlanActive(
 /* --------------------------- selling and refunds (owner) --------------------------- */
 
 /** Owner sells a pass at the counter. The money is a sale today (money book + cash drawer). */
-export async function sellMealPass(_prev: FormState, formData: FormData): Promise<FormState> {
+export async function sellMealPass(_prev: SellState, formData: FormData): Promise<SellState> {
   const me = await signedIn("OWNER");
   if ("ok" in me) return { error: me.error };
   const parsed = SellPassSchema.safeParse(Object.fromEntries(formData));
@@ -127,7 +133,7 @@ export async function sellMealPass(_prev: FormState, formData: FormData): Promis
       fieldErrors: { planId: "This plan isn't on sale" },
     };
 
-  await db.$transaction(async (tx) => {
+  const sold = await db.$transaction(async (tx) => {
     const pass = await tx.mealPass.create({
       data: {
         customerId: customer.id,
@@ -155,9 +161,12 @@ export async function sellMealPass(_prev: FormState, formData: FormData): Promis
       select: { id: true },
     });
     await tx.mealPass.update({ where: { id: pass.id }, data: { saleId: sale.id } });
+    return pass;
   });
   refresh(customer.id);
-  return { ok: true };
+  const invoiceSent = await passInvoiceGoesByItself(customer.id);
+  if (invoiceSent) after(() => autoSendPassInvoice(sold.id, me.id));
+  return { ok: true, pass: sold, invoiceSent };
 }
 
 /** Owner only, while Settings → Editing → "Meal pass refunds" is on. The pass stops working. */

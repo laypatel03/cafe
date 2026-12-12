@@ -1,6 +1,6 @@
 import Link from "next/link";
 import { SortButtons } from "@/components/admin/sort-buttons";
-import { SendPassButton } from "@/components/admin/whatsapp/wa-buttons";
+import { SendPassButton, SendPassInvoiceButton } from "@/components/admin/whatsapp/wa-buttons";
 import {
   EditPlanButton,
   PlanForm,
@@ -187,6 +187,16 @@ export default async function PassesPage({ searchParams }: PageProps<"/admin/pas
                     last={sendInfo.get(p.id)?.last}
                   />
                 )}
+                <SendPassInvoiceButton
+                  pass={{
+                    id: p.id,
+                    number: p.number,
+                    customerName: p.customerName,
+                    phone: sendInfo.get(p.id)?.phone ?? null,
+                    optedOut: sendInfo.get(p.id)?.optedOut ?? false,
+                  }}
+                  last={sendInfo.get(p.id)?.invoice}
+                />
                 {settings?.mealPassRefundsEnabled && !p.refundedAt && (
                   <RefundPassButton
                     pass={{

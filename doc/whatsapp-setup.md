@@ -132,6 +132,26 @@ Footer: `Thank you`. Samples: `Ravi`, `Healthy Hunger`, `#12 Bowl + smoothie`, `
 customer's page). Until `WHATSAPP_PASS_TEMPLATE` is set, the button opens WhatsApp on the phone with the text filled
 in and downloads the PDF to attach.
 
+**`meal_pass_invoice`** (header **Document** – upload a sample invoice PDF; category **Utility**) – *added 12 Dec; submit it, then set `WHATSAPP_PASS_INVOICE_TEMPLATE="meal_pass_invoice"`*
+
+```
+Hi {{1}},
+
+Thank you for buying a meal pass at {{2}}!
+
+Pass: {{3}}
+Amount paid: {{4}}
+Valid from {{5}} to {{6}}
+
+Your invoice is attached as a PDF. Give your phone number at the counter to use a meal.
+```
+
+Footer: `Thank you`. Samples: `Ravi`, `Healthy Hunger`, `#12 Bowl + smoothie`, `₹4,999.00`, `1 Dec 2026`,
+`30 Dec 2026`. Sent **by itself when a pass is sold** (Bills on WhatsApp on in Settings and for that guest), and by
+hand with **Send invoice** on each pass. It does the job `meal_pass_started` was meant for, with the invoice attached –
+so `meal_pass_started` isn't needed. Until the template is set, the button opens WhatsApp on the phone with the text
+and downloads the invoice PDF (`/admin/passes/[id]/invoice`) to attach.
+
 **`meal_pass_started`** (no header – no PDF; category **Utility**) – *submitted 11 Dec; the app doesn't send it yet*
 
 ```

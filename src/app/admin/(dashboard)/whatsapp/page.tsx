@@ -43,7 +43,7 @@ const SHOW: {
   { id: "BILL", label: "Bills", where: { kind: { in: ["BILL", "PAY_LATER", "PAYMENT_RECEIVED"] } } },
   { id: "DUE_REMINDER", label: "Reminders", where: { kind: "DUE_REMINDER" } },
   { id: "WELCOME", label: "Welcome", where: { kind: "WELCOME" } },
-  { id: "MEAL_PASS", label: "Meal passes", where: { kind: "MEAL_PASS" } },
+  { id: "MEAL_PASS", label: "Meal passes", where: { kind: { in: ["MEAL_PASS", "PASS_INVOICE"] } } },
 ];
 
 // always with a word, never colour alone
@@ -303,15 +303,17 @@ export default async function WhatsAppPage({ searchParams }: PageProps<"/admin/w
                   {STATUS[m.status].label}
                 </span>
                 <p className="flex-1 font-semibold">
-                  {m.kind === "MEAL_PASS"
-                    ? `Meal pass${m.mealPass ? ` #${m.mealPass.number}` : ""}`
-                    : m.kind === "WELCOME"
-                      ? "Welcome + review link"
-                      : m.kind === "DUE_REMINDER"
-                        ? "Due reminder"
-                        : m.kind === "PAYMENT_RECEIVED"
-                          ? `Payment received · ${m.billIds.length} ${m.billIds.length === 1 ? "bill" : "bills"}`
-                          : `${m.kind === "PAY_LATER" ? "Pay later note" : "Bill"}${m.bill ? ` #${m.bill.number}` : ""}`}{" "}
+                  {m.kind === "PASS_INVOICE"
+                    ? `Meal pass invoice${m.mealPass ? ` #${m.mealPass.number}` : ""}`
+                    : m.kind === "MEAL_PASS"
+                      ? `Meal pass${m.mealPass ? ` #${m.mealPass.number}` : ""}`
+                      : m.kind === "WELCOME"
+                        ? "Welcome + review link"
+                        : m.kind === "DUE_REMINDER"
+                          ? "Due reminder"
+                          : m.kind === "PAYMENT_RECEIVED"
+                            ? `Payment received · ${m.billIds.length} ${m.billIds.length === 1 ? "bill" : "bills"}`
+                            : `${m.kind === "PAY_LATER" ? "Pay later note" : "Bill"}${m.bill ? ` #${m.bill.number}` : ""}`}{" "}
                   ·{" "}
                   {m.customerId ? (
                     <Link href={`/admin/customers/${m.customerId}`} className="hover:underline">

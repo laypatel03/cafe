@@ -17,6 +17,7 @@ import {
   type SpreadPassChoice,
 } from "@/app/admin/(dashboard)/passes/actions";
 import { ActionSwitch } from "@/components/admin/action-switch";
+import { SendPassInvoiceButton } from "@/components/admin/whatsapp/wa-buttons";
 import { FormField } from "@/components/admin/form-field";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogTitle } from "@/components/ui/dialog";
@@ -315,75 +316,105 @@ export type SellablePlan = { id: string; name: string; pricePaise: number; summa
 
 export function SellPassForm({
   customerId,
+  customer,
   plans,
   today,
 }: {
   customerId: string;
+  /** for the invoice right after a sale */
+  customer: { name: string; phone: string | null; optedOut: boolean };
   plans: SellablePlan[];
   today: string;
 }) {
   const [state, onSubmit, pending] = useFormAction(sellMealPass, undefined);
   const [formKey, setFormKey] = useState(0);
   const [planId, setPlanId] = useState("");
-  useResult(state, "Meal pass sold – the money is in today's sales", () => {
-    setFormKey((k) => k + 1);
-    setPlanId("");
-  });
+  // the pass just sold, until the next sale – its invoice is sent from here when it didn't go by itself
+  const [sold, setSold] = useState<{ id: string; number: number; sent: boolean } | null>(null);
+  useResult(
+    state,
+    state?.invoiceSent
+      ? "Meal pass sold – the invoice is going to the guest on WhatsApp"
+      : "Meal pass sold – the money is in today's sales",
+    () => {
+      setFormKey((k) => k + 1);
+      setPlanId("");
+      setSold(state?.pass ? { ...state.pass, sent: !!state.invoiceSent } : null);
+    },
+  );
   const err = state?.fieldErrors ?? {};
   const plan = plans.find((x) => x.id === planId);
   if (!plans.length)
     return <p className="text-sm text-muted-foreground">No plans on sale yet – add one in Meal passes.</p>;
   return (
-    <form key={formKey} onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-3">
-      <input type="hidden" name="customerId" value={customerId} />
-      <FormField id="sell-plan" label="Plan" hint={plan?.summary} error={err.planId}>
-        <NativeSelect
-          id="sell-plan"
-          name="planId"
-          value={planId}
-          onChange={(e) => setPlanId(e.target.value)}
-          className="h-10"
-          required
-        >
-          <option value="" disabled>
-            Choose…
-          </option>
-          {plans.map((x) => (
-            <option key={x.id} value={x.id}>
-              {x.name} – {rupees(x.pricePaise)}
+    <div className="grid gap-3">
+      <form key={formKey} onSubmit={onSubmit} className="grid gap-3 sm:grid-cols-3">
+        <input type="hidden" name="customerId" value={customerId} />
+        <FormField id="sell-plan" label="Plan" hint={plan?.summary} error={err.planId}>
+          <NativeSelect
+            id="sell-plan"
+            name="planId"
+            value={planId}
+            onChange={(e) => setPlanId(e.target.value)}
+            className="h-10"
+            required
+          >
+            <option value="" disabled>
+              Choose…
             </option>
-          ))}
-        </NativeSelect>
-      </FormField>
-      <FormField id="sell-method" label="Paid with" error={err.method}>
-        <PayMethodSelect id="sell-method" error={err.method} />
-      </FormField>
-      <FormField id="sell-start" label="Starts" error={err.startsOn}>
-        <Input
-          id="sell-start"
-          name="startsOn"
-          type="date"
-          min={today}
-          defaultValue={today}
-          className="h-10"
-          required
-        />
-      </FormField>
-      <div className="sm:col-span-3">
-        <Button
-          type="submit"
-          disabled={pending}
-          className="h-10 rounded-full bg-cta font-bold text-cta-foreground hover:bg-hh-orange-light"
-        >
-          {pending ? (
-            <LoaderCircle className="animate-spin" data-icon="inline-start" />
+            {plans.map((x) => (
+              <option key={x.id} value={x.id}>
+                {x.name} – {rupees(x.pricePaise)}
+              </option>
+            ))}
+          </NativeSelect>
+        </FormField>
+        <FormField id="sell-method" label="Paid with" error={err.method}>
+          <PayMethodSelect id="sell-method" error={err.method} />
+        </FormField>
+        <FormField id="sell-start" label="Starts" error={err.startsOn}>
+          <Input
+            id="sell-start"
+            name="startsOn"
+            type="date"
+            min={today}
+            defaultValue={today}
+            className="h-10"
+            required
+          />
+        </FormField>
+        <div className="sm:col-span-3">
+          <Button
+            type="submit"
+            disabled={pending}
+            className="h-10 rounded-full bg-cta font-bold text-cta-foreground hover:bg-hh-orange-light"
+          >
+            {pending ? (
+              <LoaderCircle className="animate-spin" data-icon="inline-start" />
+            ) : (
+              <Ticket data-icon="inline-start" />
+            )}
+            Sell pass{plan && ` · ${rupees(plan.pricePaise)}`}
+          </Button>
+        </div>
+      </form>
+      {sold && (
+        <div className="flex flex-wrap items-center gap-2 rounded-2xl bg-secondary px-3 py-2 text-sm">
+          <span className="font-semibold">Pass #{sold.number} sold.</span>
+          {sold.sent ? (
+            <span className="text-muted-foreground">The invoice is going on WhatsApp.</span>
           ) : (
-            <Ticket data-icon="inline-start" />
+            <>
+              <span className="text-muted-foreground">Send the guest their invoice:</span>
+              <SendPassInvoiceButton
+                prominent
+                pass={{ id: sold.id, number: sold.number, customerName: customer.name, ...customer }}
+              />
+            </>
           )}
-          Sell pass{plan && ` · ${rupees(plan.pricePaise)}`}
-        </Button>
-      </div>
-    </form>
+        </div>
+      )}
+    </div>
   );
 }
 

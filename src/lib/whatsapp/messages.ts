@@ -106,6 +106,22 @@ export const WA_TEMPLATES = {
     ].join("\n"),
     footer: "Thank you",
   },
+  // sent by itself when a pass is sold (and again by hand) – the invoice PDF in the header
+  passInvoice: {
+    name: "meal_pass_invoice",
+    body: [
+      "Hi {{1}},",
+      "",
+      "Thank you for buying a meal pass at {{2}}!",
+      "",
+      "Pass: {{3}}",
+      "Amount paid: {{4}}",
+      "Valid from {{5}} to {{6}}",
+      "",
+      "Your invoice is attached as a PDF. Give your phone number at the counter to use a meal.",
+    ].join("\n"),
+    footer: "Thank you",
+  },
 } as const;
 
 export type WaTemplateKey = keyof typeof WA_TEMPLATES;
@@ -163,6 +179,12 @@ export const WA_TEMPLATE_INFO: Record<
       "17 bowls + 19 smoothies",
       "30 Dec 2026",
     ],
+    pdf: true,
+  },
+  passInvoice: {
+    label: "Meal pass invoice",
+    vars: ["guest's first name", "café name", "pass number and plan", "amount paid", "first day", "last day"],
+    samples: ["Ravi", "Healthy Hunger", "#12 Bowl + smoothie", "₹4,999.00", "1 Dec 2026", "30 Dec 2026"],
     pdf: true,
   },
 };
@@ -308,12 +330,31 @@ export function mealPassMessage(p: {
   ]);
 }
 
+export function passInvoiceMessage(p: {
+  guestName: string;
+  cafeName: string;
+  number: number;
+  planName: string;
+  pricePaise: number;
+  startsOn: string;
+  endsOn: string;
+}): WaMessage {
+  return message("passInvoice", [
+    firstName(p.guestName),
+    cleanParam(p.cafeName),
+    cleanParam(`#${p.number} ${p.planName}`),
+    rupees(p.pricePaise),
+    cleanParam(p.startsOn),
+    cleanParam(p.endsOn),
+  ]);
+}
+
 /**
  * A plain text message (SMS) when WhatsApp couldn't deliver – e.g. the number isn't on WhatsApp.
  * Short, and no "PDF attached": it goes from the counter phone's own messages app.
  */
 export function smsText(m: {
-  kind: "BILL" | "DUE_REMINDER" | "PAY_LATER" | "PAYMENT_RECEIVED" | "WELCOME" | "MEAL_PASS";
+  kind: "BILL" | "DUE_REMINDER" | "PAY_LATER" | "PAYMENT_RECEIVED" | "WELCOME" | "MEAL_PASS" | "PASS_INVOICE";
   guestName: string;
   cafeName: string;
   amountPaise: number;
@@ -335,6 +376,8 @@ export function smsText(m: {
       return `${hi} thank you! We've received ${amount} at ${m.cafeName}.`;
     case "WELCOME":
       return `${hi} thank you for visiting ${m.cafeName} for the first time!${m.reviewUrl ? ` If you enjoyed it, a Google review helps us a lot: ${m.reviewUrl}` : ""}`;
+    case "PASS_INVOICE":
+      return `${hi} thank you for buying ${m.pass ? `meal pass #${m.pass.number}` : "a meal pass"} at ${m.cafeName}! Paid: ${amount}.${m.pass ? ` Valid till ${m.pass.endsOn}.` : ""}`;
     case "MEAL_PASS":
       return m.pass
         ? `${hi} your meal pass #${m.pass.number} at ${m.cafeName}: ${m.pass.left} left, valid till ${m.pass.endsOn}.`

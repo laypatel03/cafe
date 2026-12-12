@@ -4,7 +4,8 @@
 export type WaTone = "ok" | "wait" | "bad" | "off";
 export type WaLine = { tone: WaTone; text: string };
 
-type Kind = "BILL" | "DUE_REMINDER" | "PAY_LATER" | "PAYMENT_RECEIVED" | "WELCOME" | "MEAL_PASS";
+type Kind =
+  "BILL" | "DUE_REMINDER" | "PAY_LATER" | "PAYMENT_RECEIVED" | "WELCOME" | "MEAL_PASS" | "PASS_INVOICE";
 type Status = "SENDING" | "SENT" | "DELIVERED" | "READ" | "FAILED";
 
 const WHAT: Partial<Record<Kind, string>> = {
