@@ -12,7 +12,7 @@ export const ReminderSettingsSchema = z.object({
 
 /** Settings → WhatsApp → Messages: a new wording for one message, sent to Meta for review. */
 export const TemplateTextSchema = z.object({
-  key: z.enum(["bill", "dueReminder", "payLater", "paymentReceived", "welcome", "mealPass"]),
+  key: z.enum(["bill", "dueReminder", "payLater", "paymentReceived", "welcome", "mealPass", "passInvoice"]),
   body: z.string().trim().min(1, "Write the message").max(1024, "Keep it under 1,024 characters"),
   footer: z.string().trim().max(60, "Keep the footer under 60 characters").default(""),
 });

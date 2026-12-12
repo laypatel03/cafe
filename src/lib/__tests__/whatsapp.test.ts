@@ -11,6 +11,7 @@ import {
   paymentReceivedMessage,
   googleReviewUrl,
   mealPassMessage,
+  passInvoiceMessage,
   waLink,
   WA_TEMPLATE_INFO,
   WA_TEMPLATES,
@@ -25,6 +26,25 @@ const json = (body: unknown, status = 200) =>
   new Response(JSON.stringify(body), { status, headers: { "Content-Type": "application/json" } });
 
 describe("WhatsApp messages", () => {
+  it("fills the meal pass invoice: pass and plan, amount paid, valid dates", () => {
+    const m = passInvoiceMessage({
+      guestName: "Ravi Patel",
+      cafeName: "Healthy Hunger",
+      number: 12,
+      planName: "Bowl + smoothie",
+      pricePaise: 499900,
+      startsOn: "1 Dec 2026",
+      endsOn: "30 Dec 2026",
+    });
+    expect(m.template).toBe("passInvoice");
+    expect(m.params[0]).toBe("Ravi");
+    expect(m.params[2]).toBe("#12 Bowl + smoothie");
+    expect(m.params[3]).toMatch(/4,999/);
+    expect(m.text).toContain("Valid from 1 Dec 2026 to 30 Dec 2026");
+    expect(m.text).not.toMatch(/\{\{/);
+    expect(WA_TEMPLATE_INFO.passInvoice.vars).toHaveLength(m.params.length);
+  });
+
   it("fills the meal pass update: plain wording, meals used and left, last day", () => {
     const m = mealPassMessage({
       guestName: "Ravi Patel",

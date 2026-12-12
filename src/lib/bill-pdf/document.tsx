@@ -407,3 +407,73 @@ export function PassStatementPdf({ doc }: { doc: PassStatementDoc }) {
     </Document>
   );
 }
+
+export type PassInvoiceDoc = {
+  cafe: PdfCafe;
+  number: number;
+  soldAt: Date;
+  guestName: string;
+  planName: string;
+  /** e.g. "26 bowls (up to ₹199 each) + 26 smoothies" */
+  meals: string;
+  days: number;
+  startsOn: string;
+  endsOn: string;
+  pricePaise: number;
+  method: PaymentMethod;
+  refunded: { at: Date; paise: number } | null;
+};
+
+/** The invoice for buying a meal pass: one line for the plan, paid in full when sold. */
+export function PassInvoicePdf({ doc }: { doc: PassInvoiceDoc }) {
+  return (
+    <Document title={`${doc.cafe.name} – meal pass invoice #${doc.number}`} author={doc.cafe.name}>
+      <Page size="A5" style={s.page}>
+        <Header cafe={doc.cafe} title={`Meal pass invoice #${doc.number}`} />
+        <Meta
+          rows={[
+            ["Date", dateTime(doc.soldAt)],
+            ["Guest", doc.guestName],
+            ["Pass", `#${doc.number}`],
+            ["Valid", `${ymd(doc.startsOn)} – ${ymd(doc.endsOn)}`],
+          ]}
+        />
+        <View style={s.rule} />
+        <View style={s.head}>
+          <Text style={s.item}>Item</Text>
+          <Text style={s.qty}>Qty</Text>
+          <Text style={s.rate}>Rate</Text>
+          <Text style={s.amt}>Amount</Text>
+        </View>
+        <View style={s.row} wrap={false}>
+          <View style={s.item}>
+            <Text>Meal pass – {doc.planName}</Text>
+            <Text style={s.addOns}>
+              {doc.meals} · {doc.days} days
+            </Text>
+          </View>
+          <Text style={s.qty}>1</Text>
+          <Text style={s.rate}>{toRupees(doc.pricePaise)}</Text>
+          <Text style={s.amt}>{toRupees(doc.pricePaise)}</Text>
+        </View>
+        <View style={s.rule} />
+        <View style={s.total}>
+          <Text>Total</Text>
+          <Text>{rupees(doc.pricePaise)}</Text>
+        </View>
+        <Text style={[s.status, { color: C.green, borderWidth: 1, borderColor: C.green }]}>
+          PAID · {PAYMENT_LABEL[doc.method]} · {dateTime(doc.soldAt)}
+        </Text>
+        {doc.refunded && (
+          <Text style={[s.status, { color: C.orange, borderWidth: 1, borderColor: C.orange }]}>
+            REFUNDED {rupees(doc.refunded.paise)} · {dateTime(doc.refunded.at)}
+          </Text>
+        )}
+        <Text style={s.footer}>
+          Unused meals lapse after {ymd(doc.endsOn)}. Thank you! {doc.cafe.tagline}
+        </Text>
+        <Text style={s.contact}>WhatsApp / call: {CAFE_CONTACT_NUMBER}</Text>
+      </Page>
+    </Document>
+  );
+}

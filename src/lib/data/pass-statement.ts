@@ -90,25 +90,38 @@ export async function passSendInfo(
       : [],
     passes.length
       ? db.whatsAppMessage.findMany({
-          where: { kind: "MEAL_PASS", mealPassId: { in: passes.map((p) => p.id) } },
+          where: { kind: { in: ["MEAL_PASS", "PASS_INVOICE"] }, mealPassId: { in: passes.map((p) => p.id) } },
           orderBy: { createdAt: "desc" },
-          distinct: ["mealPassId"],
-          select: { mealPassId: true, status: true, createdAt: true },
+          distinct: ["mealPassId", "kind"],
+          select: { mealPassId: true, kind: true, status: true, createdAt: true },
         })
       : [],
   ]);
   const byId = new Map(customers.map((c) => [c.id, c]));
+  const said = (m: (typeof messages)[number]) =>
+    `${WA_WORD[m.status]} · ${m.createdAt.toLocaleString("en-IN", {
+      timeZone: CAFE_TZ,
+      day: "numeric",
+      month: "short",
+      hour: "numeric",
+      minute: "2-digit",
+    })}`;
+  const invoices = new Map(
+    messages.filter((m) => m.kind === "PASS_INVOICE").map((m) => [m.mealPassId, said(m)]),
+  );
   const last = new Map(
-    messages.map((m) => [
-      m.mealPassId,
-      `${WA_WORD[m.status]} · ${m.createdAt.toLocaleString("en-IN", {
-        timeZone: CAFE_TZ,
-        day: "numeric",
-        month: "short",
-        hour: "numeric",
-        minute: "2-digit",
-      })}`,
-    ]),
+    messages
+      .filter((m) => m.kind === "MEAL_PASS")
+      .map((m) => [
+        m.mealPassId,
+        `${WA_WORD[m.status]} · ${m.createdAt.toLocaleString("en-IN", {
+          timeZone: CAFE_TZ,
+          day: "numeric",
+          month: "short",
+          hour: "numeric",
+          minute: "2-digit",
+        })}`,
+      ]),
   );
   return new Map(
     passes.map((p) => [
@@ -117,6 +130,8 @@ export async function passSendInfo(
         phone: (p.customerId && byId.get(p.customerId)?.phone) || p.customerPhone,
         optedOut: !!(p.customerId && byId.get(p.customerId)?.whatsappOptOutAt),
         last: last.get(p.id) ?? null,
+        /** the newest invoice for the pass, e.g. "Sent · 11 Dec, 10:42" */
+        invoice: invoices.get(p.id) ?? null,
       },
     ]),
   );

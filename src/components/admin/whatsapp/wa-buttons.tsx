@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import {
   retryWhatsApp,
   sendBillNow,
+  sendPassInvoiceNow,
   sendPassNow,
   sendReminderNow,
   setBillsOn,
@@ -50,6 +51,51 @@ function downloadFile(href: string) {
   a.href = href;
   a.download = "";
   a.click();
+}
+
+/**
+ * Owner: send the invoice for a meal pass purchase on WhatsApp. Not connected yet / template not
+ * approved → WhatsApp opens on this phone with the text filled in and the invoice PDF downloads.
+ */
+export function SendPassInvoiceButton({
+  pass,
+  last,
+  prominent = false,
+}: {
+  pass: { id: string; number: number; customerName: string; phone: string | null; optedOut: boolean };
+  /** the newest invoice sent for this pass, e.g. "Read · 11 Dec, 10:42" */
+  last?: string | null;
+  /** filled button, right after a sale */
+  prominent?: boolean;
+}) {
+  const [pending, run] = useSend(() => sendPassInvoiceNow(pass.id), `Invoice for pass #${pass.number} sent`);
+  if (!pass.phone || pass.optedOut)
+    return (
+      <Button asChild size="sm" variant="outline" className="rounded-full">
+        <a href={`/admin/passes/${pass.id}/invoice`} download>
+          <Download data-icon="inline-start" /> Invoice PDF
+        </a>
+      </Button>
+    );
+  return (
+    <span className="inline-flex flex-wrap items-center gap-2">
+      <Button
+        size="sm"
+        variant={prominent ? "default" : "outline"}
+        className="rounded-full"
+        disabled={pending}
+        onClick={run}
+      >
+        {pending ? (
+          <LoaderCircle className="animate-spin" data-icon="inline-start" />
+        ) : (
+          <Send data-icon="inline-start" />
+        )}
+        {last ? "Send invoice again" : "Send invoice"}
+      </Button>
+      {last && <span className="text-xs text-muted-foreground">Invoice: {last}</span>}
+    </span>
+  );
 }
 
 /** Owner: send a guest their meal pass – meals used and left, with the PDF – after a confirm. */

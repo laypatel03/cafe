@@ -6,6 +6,8 @@ import {
   BillPdf,
   DuesStatementPdf,
   type PdfCafe,
+  type PassInvoiceDoc,
+  PassInvoicePdf,
   PassStatementPdf,
   type PassStatementDoc,
   PaymentReceiptPdf,
@@ -15,6 +17,7 @@ import {
 import { mergeBillLines } from "@/lib/billing";
 import { getCafeDetails } from "@/lib/data/menu";
 import { getPassStatement, passDay } from "@/lib/data/pass-statement";
+import { mealsSummary, readParts } from "@/lib/meal-pass";
 import { owedOrdersWhere } from "@/lib/data/owed";
 import { db } from "@/lib/db";
 import { publish } from "@/lib/realtime";
@@ -31,10 +34,12 @@ import {
   type WaMessage,
   googleReviewUrl,
   mealPassMessage,
+  passInvoiceMessage,
   waLink,
   welcomeMessage,
 } from "./messages";
 import {
+  passInvoiceTemplateReady,
   passTemplateReady,
   payLaterTemplateReady,
   paymentTemplateReady,
@@ -232,6 +237,120 @@ export async function sendPassStatement(passId: string, who: Who): Promise<SendR
     },
   });
   return deliver(log.id, phone, msg, () => renderPassPdf(doc), passPdfName(pass.number));
+}
+
+/** A meal pass purchase as it goes in the invoice PDF, with the guest's current phone. */
+export async function getPassInvoiceDoc(passId: string) {
+  const pass = await db.mealPass.findUnique({
+    where: { id: passId },
+    include: { customer: { select: { phone: true, whatsappOptOutAt: true, waBillsPaused: true } } },
+  });
+  if (!pass) return null;
+  const parts = readParts(pass.parts);
+  const days = Math.round((Date.parse(pass.endsOn) - Date.parse(pass.startsOn)) / 86_400_000) + 1;
+  const doc: PassInvoiceDoc = {
+    cafe: await pdfCafe(),
+    number: pass.number,
+    soldAt: pass.createdAt,
+    guestName: pass.customerName,
+    planName: pass.planName,
+    meals: mealsSummary(
+      parts,
+      parts.map((p) => p.meals),
+    ),
+    days,
+    startsOn: pass.startsOn,
+    endsOn: pass.endsOn,
+    pricePaise: pass.pricePaise,
+    method: pass.method,
+    refunded: pass.refundedAt ? { at: pass.refundedAt, paise: pass.refundPaise ?? 0 } : null,
+  };
+  // the phone on the customer record wins: it's the one kept up to date
+  return { pass, doc, phone: pass.customer?.phone ?? pass.customerPhone, customer: pass.customer };
+}
+
+export const passInvoicePdfName = (number: number) => `Meal-pass-invoice-${number}.pdf`;
+
+export const renderPassInvoicePdf = (doc: PassInvoiceDoc) => renderToBuffer(PassInvoicePdf({ doc }));
+
+/**
+ * The invoice for a meal pass purchase: the amount and dates in the message, the invoice as a PDF.
+ * Until the template is approved (or WhatsApp isn't connected) the owner gets a wa.me link and the PDF.
+ */
+export async function sendPassInvoice(passId: string, who: Who): Promise<SendResult> {
+  const found = await getPassInvoiceDoc(passId);
+  if (!found) return { ok: false, error: "Meal pass not found." };
+  const { pass, doc, phone } = found;
+  if (!phone) return { ok: false, error: "There's no phone number for this guest.", skipped: true };
+  if (found.customer?.whatsappOptOutAt)
+    return { ok: false, error: "This guest replied STOP – no WhatsApp messages.", skipped: true };
+
+  const msg = await withLiveText(
+    passInvoiceMessage({
+      guestName: pass.customerName,
+      cafeName: doc.cafe.name,
+      number: pass.number,
+      planName: pass.planName,
+      pricePaise: pass.pricePaise,
+      startsOn: passDay(pass.startsOn),
+      endsOn: passDay(pass.endsOn),
+    }),
+  );
+  if (!whatsapp() || !passInvoiceTemplateReady())
+    return {
+      ok: false,
+      error: whatsapp()
+        ? "The meal pass invoice message isn't approved by Meta yet."
+        : "WhatsApp isn't connected yet.",
+      link: waLink(phone, msg.text),
+      pdf: `/admin/passes/${pass.id}/invoice`,
+    };
+
+  const log = await db.whatsAppMessage.create({
+    data: {
+      kind: "PASS_INVOICE",
+      customerId: pass.customerId,
+      mealPassId: pass.id,
+      phone,
+      guestName: pass.customerName,
+      text: msg.text,
+      amountPaise: pass.pricePaise,
+      auto: who.auto,
+      sentById: who.byId ?? null,
+    },
+  });
+  return deliver(log.id, phone, msg, () => renderPassInvoicePdf(doc), passInvoicePdfName(pass.number));
+}
+
+/**
+ * Right after a pass is sold (`after()`): its invoice goes by itself when WhatsApp is connected, the
+ * template is approved and bills on WhatsApp are on (Settings, and for this guest). Returns whether it went.
+ */
+export async function autoSendPassInvoice(passId: string, byId: string) {
+  if (!whatsapp() || !passInvoiceTemplateReady()) return;
+  const [s, pass] = await Promise.all([
+    db.cafeSettings.findUnique({ where: { id: 1 }, select: { waBillsEnabled: true } }),
+    db.mealPass.findUnique({
+      where: { id: passId },
+      select: { customer: { select: { waBillsPaused: true } } },
+    }),
+  ]);
+  if (!s?.waBillsEnabled || pass?.customer?.waBillsPaused) return;
+  const res = await sendPassInvoice(passId, { auto: true, byId });
+  if (!res.ok && !res.skipped) console.warn(`Meal pass invoice not sent: ${res.error}`);
+}
+
+/** Whether a new pass's invoice will go by itself – otherwise the owner sends it from the phone. */
+export async function passInvoiceGoesByItself(customerId: string) {
+  if (!whatsapp() || !passInvoiceTemplateReady()) return false;
+  const [s, c] = await Promise.all([
+    db.cafeSettings.findUnique({ where: { id: 1 }, select: { waBillsEnabled: true } }),
+    db.customer.findUnique({
+      where: { id: customerId },
+      select: { waBillsPaused: true, whatsappOptOutAt: true },
+    }),
+  ]);
+  return !!s?.waBillsEnabled && !c?.waBillsPaused && !c?.whatsappOptOutAt;
 }
 
 /** Sends one message with its PDF and records how it went on the log row. */

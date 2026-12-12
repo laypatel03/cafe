@@ -15,6 +15,7 @@ import {
   RemindersSwitch,
   SendBillButton,
   SendPassButton,
+  SendPassInvoiceButton,
   SendReminderButton,
 } from "@/components/admin/whatsapp/wa-buttons";
 import { Button } from "@/components/ui/button";
@@ -474,12 +475,23 @@ export default async function CustomerPage({ params }: PageProps<"/admin/custome
                     last={passInfo.get(p.id)?.last}
                   />
                 )}
+                <SendPassInvoiceButton
+                  pass={{
+                    id: p.id,
+                    number: p.number,
+                    customerName: p.customerName,
+                    phone: passInfo.get(p.id)?.phone ?? null,
+                    optedOut: passInfo.get(p.id)?.optedOut ?? false,
+                  }}
+                  last={passInfo.get(p.id)?.invoice}
+                />
               </li>
             ))}
           </ul>
         )}
         <SellPassForm
           customerId={customer.id}
+          customer={{ name: customer.name, phone: customer.phone, optedOut: !!customer.whatsappOptOutAt }}
           today={today}
           plans={plans.map((p) => ({
             id: p.id,

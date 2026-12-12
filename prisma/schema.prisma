@@ -82,6 +82,7 @@ enum WaKind {
   PAYMENT_RECEIVED // pay-later bills paid off: one message for the payment, with a receipt PDF
   WELCOME // once per guest, after their first visit: thanks + the Google review link
   MEAL_PASS // a meal pass statement sent by hand: meals used and left, with a PDF
+  PASS_INVOICE // when a meal pass is sold: the invoice PDF for the purchase
 }
 
 enum WaStatus {

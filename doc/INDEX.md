@@ -23,6 +23,7 @@ no WebGL (hero = dish card stack), no tables (one café QR, `/t/*` redirects), l
 | `/admin/menu` | `(dashboard)/menu/{page,actions}.ts(x)`, `menu/items/{new,[id]}`, `components/admin/menu/*` | staff (sold-out only) / owner | |
 | `/admin/offers` | `(dashboard)/offers/{page,actions}.ts(x)`, `components/admin/offers/offer-form.tsx` | owner / developer | Today's offer: dish, offer price, days |
 | `/admin/passes` | `(dashboard)/passes/{page,actions}.ts(x)`, `components/admin/passes/pass-forms.tsx` | owner (use at billing: staff) | Meal pass plans, passes, refunds, Send on WhatsApp (`SendPassButton`) |
+| `/admin/passes/[id]/invoice` | `(dashboard)/passes/[id]/invoice/route.ts` → `whatsapp/send.ts` `getPassInvoiceDoc`/`renderPassInvoicePdf` | owner | Meal pass invoice PDF (download) |
 | `/admin/passes/[id]/pdf` | `(dashboard)/passes/[id]/pdf/route.ts` → `whatsapp/send.ts` `getPassDoc`/`renderPassPdf` | owner | Meal pass statement PDF (download) |
 | `/admin/orders` | `(dashboard)/orders/{page,actions}.ts(x)`, `components/admin/orders/*` | staff / owner | History, filters, pay-later, edit (owner switch) |
 | `/admin/bills` | `(dashboard)/bills/page.tsx` | staff / owner | Every bill: status (Paid / Part paid / Pay later / Not paid / Void), date, method, type, search, sort, billed vs received, reprint, record payment |
@@ -30,7 +31,7 @@ no WebGL (hero = dish card stack), no tables (one café QR, `/t/*` redirects), l
 | `/admin/cash` | `(dashboard)/cash/{page,actions}.ts(x)`, `components/admin/cash/cash-forms.tsx` | staff | Drawer open/close |
 | `/admin/expenses` | `(dashboard)/expenses/page.tsx` (actions in `cash/actions.ts`) | staff (today) / owner (any period) | |
 | `/admin/money` | `(dashboard)/money/{page,actions}.ts(x)`, `components/admin/money/*` | owner | Money book |
-| `/admin/whatsapp` | `(dashboard)/whatsapp/{page,actions}.ts(x)`, `components/admin/whatsapp/wa-buttons.tsx` | owner (sending a bill: staff) | Message log (filter Meal passes), Retry; actions: `sendBillWhatsApp`, `sendPassNow` (owner), `sendReminderNow`, `retryWhatsApp`, `setRemindersOn`, `setWaBillsEnabled`, `saveReminderSettings` |
+| `/admin/whatsapp` | `(dashboard)/whatsapp/{page,actions}.ts(x)`, `components/admin/whatsapp/wa-buttons.tsx` | owner (sending a bill: staff) | Message log (filter Meal passes), Retry; actions: `sendBillWhatsApp`, `sendPassNow`, `sendPassInvoiceNow` (owner), `sendReminderNow`, `retryWhatsApp`, `setRemindersOn`, `setWaBillsEnabled`, `saveReminderSettings` |
 | `/admin/customers`, `/[id]` | `(dashboard)/customers/…`, `components/admin/customer-*.tsx` | owner | Owed money, balance (paid extra/less), notes, delete, CSV |
 | `/admin/reports` | `(dashboard)/reports/page.tsx`, `components/admin/reports/bar-chart.tsx` | owner | |
 | `/admin/qr`, `/admin/print/qr` | `(dashboard)/qr/page.tsx`, `admin/print/qr/page.tsx`, `lib/qr.ts` | owner | |
@@ -101,7 +102,7 @@ Every action: `assertUser(access?)` (throws) → Zod parse (`lib/validators/*`) 
 | `admin-menu.ts` | Menu manager lists, `getMenuItemForEdit` |
 | `menu-prices.ts` | `loadMenuPrices` – DB prices for `pricing.ts`, today's offers applied (`{ offers: false }` for owner past-order edits) |
 | `meal-passes.ts` | `COUNTED_USES` (not cancelled/deleted), `getPasses` (+left/status), `activePassFor`, `livePasses` (live board) |
-| `pass-statement.ts` | `getPassStatement` (used/left per meal type, each meal with order # and dish), `passSendInfo` (phone, STOP, last statement sent), `passDay` |
+| `pass-statement.ts` | `getPassStatement` (used/left per meal type, each meal with order # and dish), `passSendInfo` (phone, STOP, last statement and invoice sent), `passDay` |
 | `customer-balance.ts` | `COUNTED_BALANCE`, `balancesFor` (live board), `balanceOf`, `allBalances` (customers list), `shortBillsDue` (short bills still owed – Order history, customer page) |
 | `order-totals.ts` | `retotal(tx, orderId, tax)` after meal pass / balance lines change |
 | `offers.ts` | `getTodaysOffers` (cached per IST day, tag `menu`), `getMenuWithOffers` – used by `/`, `/menu`, counter order, live board (not the PDF menu or blog) |
@@ -109,7 +110,7 @@ Every action: `assertUser(access?)` (throws) → Zod parse (`lib/validators/*`) 
 | `cash.ts` | `today`, `dayBounds`, `moneyBetween`, drawer day + history |
 | `money-book.ts` | `getMoneyBook` (+ pay later, short-paid balances, extra sales tagged `linked`) |
 | `reports.ts` | `getReport` |
-| `../whatsapp/send.ts` | `getBillDoc`, `getStatementDoc`, `getPassDoc`, `sendBill`, `sendDueReminder` (log + period claim), `sendPassStatement`, `autoSendBill` |
+| `../whatsapp/send.ts` | `getBillDoc`, `getStatementDoc`, `getPassDoc`, `sendBill`, `sendDueReminder` (log + period claim), `sendPassStatement`, `getPassInvoiceDoc`, `sendPassInvoice`, `autoSendPassInvoice` (after a sale), `passInvoiceGoesByItself`, `autoSendBill` |
 | `../whatsapp/reminders.ts` | `getReminderSettings`, `runDueReminders` |
 | `owed.ts` | `owedOrdersWhere`, `owedByCustomer` (unpaid earlier days + pay-later) |
 | `edit-switches.ts` | Owner switches for order/customer editing |
