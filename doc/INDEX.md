@@ -19,7 +19,7 @@ no WebGL (hero = dish card stack), no tables (one café QR, `/t/*` redirects), l
 | `/privacy` | `src/app/privacy/page.tsx` | public | Keep in step with stored data |
 | `/media/[...path]` | `src/app/media/[...path]/route.ts` | public | Serves uploads from `UPLOAD_DIR` |
 | `/admin/login` | `src/app/admin/login/{page,login-form}.tsx`, `actions.ts` | – | Rate-limited login |
-| `/admin` | `(dashboard)/page.tsx` → `components/admin/live-board.tsx` (`orders-panel`, `billing-panel`, `new-order-alert`) | staff | Live orders + billing |
+| `/admin` | `(dashboard)/page.tsx` → `components/admin/live-board.tsx` (`orders-panel`, `billing-panel`, `new-order-alert`) | staff | Live orders + billing (stream + alerts from `order-alerts.tsx` in the layout) |
 | `/admin/menu` | `(dashboard)/menu/{page,actions}.ts(x)`, `menu/items/{new,[id]}`, `components/admin/menu/*` | staff (sold-out only) / owner | |
 | `/admin/offers` | `(dashboard)/offers/{page,actions}.ts(x)`, `components/admin/offers/offer-form.tsx` | owner / developer | Today's offer: dish, offer price, days |
 | `/admin/passes` | `(dashboard)/passes/{page,actions}.ts(x)`, `components/admin/passes/pass-forms.tsx` | owner (use at billing: staff) | Meal pass plans, passes, refunds, Send on WhatsApp (`SendPassButton`) |
@@ -41,6 +41,8 @@ no WebGL (hero = dish card stack), no tables (one café QR, `/t/*` redirects), l
 | `/admin/settings` | `(dashboard)/settings/{page,actions}.ts(x)`, `components/admin/settings/settings-screen.tsx` | owner | Details, hours, switches, staff logins |
 | `/admin/session-ended` | `src/app/admin/session-ended/route.ts` | – | Clears stale cookie (avoids redirect loop) |
 | `/api/admin/live` (+`/stream`) | `src/app/api/admin/live/…` → `lib/data/live.ts`, `lib/realtime.ts` | staff | Live board JSON + SSE |
+| `/api/admin/new-orders` | `src/app/api/admin/new-orders/route.ts` → `lib/data/new-orders.ts` | staff | Orders still NEW + this login's `orderAlerts`, for the alerts on every dashboard page |
+| `/admin-sw.js` | `public/admin-sw.js` | staff browsers | Service worker (scope `/admin`): shows new-order notifications (needed on Android), tap → focus a dashboard tab and open the order; no fetch handler |
 | `/api/guest/stream` | `src/app/api/guest/stream/route.ts` | guest | SSE for the guest's own orders |
 | `/api/whatsapp/webhook` | `src/app/api/whatsapp/webhook/route.ts` → `lib/whatsapp/{webhook,events}.ts` | Meta (signed) | Delivery status, STOP/START |
 | `/api/cron/due-reminders` | `src/app/api/cron/due-reminders/route.ts` → `lib/whatsapp/reminders.ts` | timer (`CRON_SECRET`) | Hourly; sends only when due |
@@ -109,6 +111,7 @@ Every action: `assertUser(access?)` (throws) → Zod parse (`lib/validators/*`) 
 | `order-totals.ts` | `retotal(tx, orderId, tax)` after meal pass / balance lines change |
 | `offers.ts` | `getTodaysOffers` (cached per IST day, tag `menu`), `getMenuWithOffers` – used by `/`, `/menu`, counter order, live board (not the PDF menu or blog) |
 | `live.ts` | `getLiveBoard` – selections, active orders, bills to make/pay (+ bill `customerId`), passes, balances |
+| `new-orders.ts` | `getWaitingOrders(userId)` – NEW orders (number, type, name, item count; no phone/prices) + `orderAlerts` |
 | `cash.ts` | `today`, `dayBounds`, `moneyBetween`, drawer day + history |
 | `money-book.ts` | `getMoneyBook` (+ pay later, short-paid balances, extra sales tagged `linked`) |
 | `reports.ts` | `getReport` |
@@ -169,6 +172,7 @@ Enum labels for UI: `PaymentMethod` → `lib/payments.ts` (legacy `CARD` = credi
 |---|---|
 | Guest cart / placing an order | `components/menu/cart-bar.tsx`, `lib/cart-store.ts`, `selection-actions.ts`, `validators/place-order.ts`, `lib/pricing.ts` |
 | Guest order status | `components/menu/order-tracker.tsx`, `api/guest/stream/route.ts` |
+| New-order alerts (ring, popup, flashing tab, browser notifications) | `components/admin/order-alerts.tsx` (provider in `(dashboard)/layout.tsx` and `counter-order/page.tsx`; owns the tab's one live stream – `useLivePing`), `components/admin/order-sound.ts`, `components/admin/new-order-alert.tsx` (Live orders popup), `public/admin-sw.js`, `api/admin/new-orders` |
 | Menu filters / search / item sheet | `components/menu/{menu-browser,item-sheet,menu-item-card,list-line}.tsx`, `lib/menu-types.ts` |
 | Order status buttons / undo | `lib/order-flow.ts`, `components/admin/{orders-panel,undo-step}.ts(x)`, `(dashboard)/actions.ts` |
 | Editing items on an order | `components/admin/item-lines-editor.tsx`, `lib/custom-lines.ts`, `updateOrderItems` |
