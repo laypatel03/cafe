@@ -2,7 +2,7 @@
 
 import { Bell, BellOff, Eye, Phone, Plus, Trash2, Utensils } from "lucide-react";
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState, useSyncExternalStore, useTransition } from "react";
+import { useCallback, useEffect, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { removeSelection } from "@/app/admin/(dashboard)/actions";
 import { Button } from "@/components/ui/button";
@@ -10,9 +10,8 @@ import type { LiveBoard as LiveBoardData, LiveSelection } from "@/lib/data/live"
 import type { PublicMenu } from "@/lib/data/menu";
 import { CAFE_TZ } from "@/lib/format";
 import { cn } from "@/lib/utils";
+import { DesktopAlertsButton, useLivePing, useOrderAlerts } from "./order-alerts";
 import { OrdersPanel } from "./orders-panel";
-
-type Connection = "live" | "reconnecting";
 
 function ago(iso: string, now: number) {
   const s = Math.max(0, Math.round((now - new Date(iso).getTime()) / 1000));
@@ -20,62 +19,6 @@ function ago(iso: string, now: number) {
   const m = Math.round(s / 60);
   return m < 60 ? `${m} min ago` : `${Math.round(m / 60)} h ago`;
 }
-
-const SOUND_KEY = "hh-order-sound";
-const SOUND_EVENT = "hh-order-sound";
-
-// used when the browser blocks storage, so the switch still works for this visit
-let soundPrefInMemory = true;
-
-/** The order sound is on unless this device turned it off. */
-function readSoundPref() {
-  try {
-    return localStorage.getItem(SOUND_KEY) !== "off";
-  } catch {
-    return soundPrefInMemory;
-  }
-}
-function writeSoundPref(on: boolean) {
-  soundPrefInMemory = on;
-  try {
-    localStorage.setItem(SOUND_KEY, on ? "on" : "off");
-  } catch {
-    // not remembered past this page
-  }
-  window.dispatchEvent(new Event(SOUND_EVENT));
-}
-function onSoundPref(change: () => void) {
-  window.addEventListener(SOUND_EVENT, change);
-  window.addEventListener("storage", change);
-  return () => {
-    window.removeEventListener(SOUND_EVENT, change);
-    window.removeEventListener("storage", change);
-  };
-}
-
-/**
- * "A new order is waiting" ring (Web Audio, no file to load): two quick bursts of a rising
- * three-note phrase – unlike any other sound on the page. Repeats until the order is handled.
- */
-function ring(ctx: AudioContext) {
-  [0, 0.75].forEach((start) =>
-    [784, 988, 1319].forEach((freq, i) => {
-      const osc = ctx.createOscillator();
-      const gain = ctx.createGain();
-      osc.type = "triangle";
-      osc.frequency.value = freq;
-      const t = ctx.currentTime + start + i * 0.14;
-      gain.gain.setValueAtTime(0.0001, t);
-      gain.gain.exponentialRampToValueAtTime(0.45, t + 0.015);
-      gain.gain.exponentialRampToValueAtTime(0.0001, t + 0.3);
-      osc.connect(gain).connect(ctx.destination);
-      osc.start(t);
-      osc.stop(t + 0.32);
-    }),
-  );
-}
-
-const RING_EVERY_MS = 8_000;
 
 /** The café's time now, ticking every second (corrected for this device's clock). */
 function Clock({ skew }: { skew: number }) {
@@ -126,16 +69,12 @@ export function LiveBoard({
   alerts: boolean;
 }) {
   const [data, setData] = useState(initial);
-  const [connection, setConnection] = useState<Connection>("live");
+  const [offline, setOffline] = useState(false);
   const [skew, setSkew] = useState(() => Date.now() - new Date(initial.serverTime).getTime());
   const [now, setNow] = useState(() => Date.now());
-  // on by default; a "turn it off" is remembered on this device
-  const devicePref = useSyncExternalStore(onSoundPref, readSoundPref, () => true);
-  const soundOn = alerts && devicePref;
-  // browsers keep sound blocked until the first tap or key press on the page
-  const [soundAllowed, setSoundAllowed] = useState(false);
-  const audio = useRef<AudioContext | null>(null);
-  const knownNew = useRef(new Set(initial.orders.filter((o) => o.status === "NEW").map((o) => o.id)));
+  // the stream, ring, flashing tab and browser notifications live in OrderAlertsProvider (dashboard layout)
+  const { connection: stream, soundOn, soundAllowed, toggleSound } = useOrderAlerts();
+  const connection = offline ? "reconnecting" : stream;
 
   const refresh = useCallback(async () => {
     try {
@@ -149,97 +88,30 @@ export function LiveBoard({
       const next: LiveBoardData = await res.json();
       setData(next);
       setSkew(Date.now() - new Date(next.serverTime).getTime());
+      setOffline(false);
     } catch {
-      setConnection("reconnecting");
+      setOffline(true);
     }
   }, []);
 
   // Live push: the stream pings on every change, then we fetch the latest board.
+  const pingTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useLivePing((kind) => {
+    clearTimeout(pingTimer.current);
+    // (re)connected: catch up at once; otherwise several pings in a burst → one fetch
+    if (kind === "open") void refresh();
+    else pingTimer.current = setTimeout(refresh, 150);
+  });
   useEffect(() => {
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const source = new EventSource("/api/admin/live/stream");
-    source.addEventListener("change", () => {
-      clearTimeout(timer);
-      timer = setTimeout(refresh, 150); // several pings in a burst → one fetch
-    });
-    source.onopen = () => {
-      setConnection("live");
-      void refresh(); // catch up on anything missed while disconnected
-    };
-    source.onerror = () => setConnection("reconnecting");
     // safety net in case a proxy silently drops the stream
     const poll = setInterval(refresh, 30_000);
     const tick = setInterval(() => setNow(Date.now()), 15_000);
     return () => {
-      clearTimeout(timer);
+      clearTimeout(pingTimer.current);
       clearInterval(poll);
       clearInterval(tick);
-      source.close();
     };
   }, [refresh]);
-
-  // The first tap or key press anywhere unlocks sound for the rest of the visit.
-  useEffect(() => {
-    const unlock = () => {
-      audio.current ??= new AudioContext();
-      void audio.current.resume().then(() => {
-        if (audio.current?.state !== "running") return;
-        setSoundAllowed(true);
-        window.removeEventListener("pointerdown", unlock);
-        window.removeEventListener("keydown", unlock);
-      });
-    };
-    window.addEventListener("pointerdown", unlock);
-    window.addEventListener("keydown", unlock);
-    return () => {
-      window.removeEventListener("pointerdown", unlock);
-      window.removeEventListener("keydown", unlock);
-    };
-  }, []);
-
-  // a login without alerts stays quiet: no ring, popup or flashing tab
-  const waiting = alerts ? data.orders.filter((o) => o.status === "NEW").length : 0;
-
-  // Ring at once when a guest places an order…
-  useEffect(() => {
-    const placed = data.orders.filter((o) => o.status === "NEW").map((o) => o.id);
-    const fresh = placed.filter((id) => !knownNew.current.has(id));
-    knownNew.current = new Set(placed);
-    if (fresh.length > 0 && soundOn && audio.current?.state === "running") ring(audio.current);
-  }, [data, soundOn]);
-
-  // …and keep ringing until every new order is accepted or declined.
-  useEffect(() => {
-    if (waiting === 0 || !soundOn) return;
-    const t = setInterval(() => {
-      if (audio.current?.state === "running") ring(audio.current);
-    }, RING_EVERY_MS);
-    return () => clearInterval(t);
-  }, [waiting, soundOn]);
-
-  // The browser tab flashes while orders wait, for when another tab or app is in front.
-  useEffect(() => {
-    if (waiting === 0) return;
-    const original = document.title;
-    const alert = `🔔 ${waiting} new order${waiting === 1 ? "" : "s"}`;
-    let on = false;
-    const t = setInterval(() => {
-      on = !on;
-      document.title = on ? alert : original;
-    }, 1000);
-    return () => {
-      clearInterval(t);
-      document.title = original;
-    };
-  }, [waiting]);
-
-  const toggleSound = () => {
-    const next = !soundOn;
-    audio.current ??= new AudioContext();
-    void audio.current.resume();
-    if (next) ring(audio.current);
-    writeSoundPref(next);
-  };
 
   const serverNow = now - skew;
   const picking = data.selections;
@@ -262,15 +134,18 @@ export function LiveBoard({
             </Link>
           </Button>
           {alerts ? (
-            <Button
-              variant={soundOn ? "secondary" : "outline"}
-              size="sm"
-              className="rounded-full"
-              onClick={toggleSound}
-            >
-              {soundOn ? <Bell data-icon="inline-start" /> : <BellOff data-icon="inline-start" />}
-              Sound {soundOn ? "on" : "off"}
-            </Button>
+            <>
+              <Button
+                variant={soundOn ? "secondary" : "outline"}
+                size="sm"
+                className="rounded-full"
+                onClick={toggleSound}
+              >
+                {soundOn ? <Bell data-icon="inline-start" /> : <BellOff data-icon="inline-start" />}
+                Sound {soundOn ? "on" : "off"}
+              </Button>
+              <DesktopAlertsButton />
+            </>
           ) : (
             <span className="flex items-center gap-1.5 text-xs text-muted-foreground">
               <BellOff className="size-4" aria-hidden /> New-order alert off for this login
